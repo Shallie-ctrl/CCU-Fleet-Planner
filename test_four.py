@@ -14,10 +14,10 @@ class BetaFour(unittest.TestCase):
     def test_custom_path(self):
         with tempfile.TemporaryDirectory() as t,patch.dict(os.environ,LOCALAPPDATA=t):
             root=Path(t)
-            self.assertEqual(install_path(root),root/'CLIN'/'CCU Fleet Planner')
+            self.assertEqual(install_path(root),(root/'CLIN'/'CCU Fleet Planner').resolve())
             dest=root/'Umlaut ä'/'Planer'
             (root/'installation.json').write_text(json.dumps(dict(path=str(dest))))
-            self.assertEqual(install_path(root),dest)
+            self.assertEqual(install_path(root),dest.resolve())
     def test_installer_probe(self):
         with tempfile.TemporaryDirectory() as tmp:
             profile=Path(tmp)/'Profil ü'

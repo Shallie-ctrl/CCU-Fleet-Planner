@@ -1,5 +1,7 @@
 ## 0.5.0-beta.4 · Testfassung
 
+- CI-Pfadtest: Erwartungswerte werden wie install_path() aufgelöst, damit Windows-Kurznamen und Langnamen gleich behandelt werden. Installationslogik unverändert.
+
 - Installer-Hotfix: fehlende Autostart-Eigenschaft wird als deaktiviert behandelt; Registry-Abfrage und Entfernung sind auch ohne Eintrag möglich. Windows-Test steht aus.
 
 - Installationsordner wählbar. Der Updater merkt sich den Pfad je Benutzer. Der Backend-Test beendet sich über eine Pipe, damit die bisherige letzte HTTP-Anfrage beim Beenden entfällt.

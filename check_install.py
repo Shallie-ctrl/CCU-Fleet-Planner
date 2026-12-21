@@ -16,11 +16,11 @@ def check():
         archive=updater.ROOT.parent/f'CCU_Fleet_Planner_{delivery.VERSION}_Win64.zip'
         source=base/'Paket'
         delivery.unpack(archive,source,delivery.VERSION)
-        target=local/'CCU Fleet Planner'
+        target=local/'Mein Ordner ä'/'Flottenplaner'
         env=dict(os.environ,LOCALAPPDATA=str(local),CCU_HOME=str(profile))
         db=profile/'planner.sqlite'
         for i in range(2):
-            subprocess.run([str(source/'runtime/python.exe'),'updater.py'],cwd=source,env=env,check=True,timeout=120)
+            subprocess.run([str(source/'runtime/python.exe'),'updater.py']+([str(target)] if not i else []),cwd=source,env=env,check=True,timeout=120)
             updater.verify(target)
             updater.probe(target,profile)
             with closing(sqlite3.connect(db)) as c,c:
@@ -29,6 +29,6 @@ def check():
                     c.execute("insert into sentinel values ('Galaxy')")
                 elif c.execute("select label from sentinel").fetchall()!=[('Galaxy',)]:
                     raise RuntimeError('Testdaten fehlen')
-        if not list((profile/'Backups').glob('*.sqlite')) or not list(local.glob('CCU-previous-*')):
+        if not list((profile/'Backups').glob('*.sqlite')) or not list(target.parent.glob('CCU-previous-*')):
             raise RuntimeError('Rückfallkopie fehlt')
 if __name__=='__main__':check()

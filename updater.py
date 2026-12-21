@@ -2,9 +2,9 @@
 from pathlib import Path
 import hashlib,json,os,shutil,subprocess,sys,tempfile,uuid,urllib.request,threading,queue,re
 import chains
-from version_info import VERSION
+from version_info import VERSION,install_path
 ROOT=Path(__file__).resolve().parent
-REQUIRED={'VERSION','version_info.py','FleetPlanner.exe','runtime/python.exe','runtime/pythonw.exe','runtime/python313.dll',
+REQUIRED={'uninstall.ps1','setup.ps1','VERSION','version_info.py','FleetPlanner.exe','runtime/python.exe','runtime/pythonw.exe','runtime/python313.dll',
           'runtime/python313.zip','runtime/python313._pth','ui.html','planner.py','seed.json',
           'pictures.json','engine.py','chains.py','inventory.py','strategies.py','notifications.py',
           'desktop.ps1','desktop.py','browse.py','popup.ps1','delivery.py','apply_release.py','market.py','HangarImport/manifest.json','HangarImport/scan.js','releases.py','CCU_Fleet_Planer.ico','updater.py'}
@@ -27,7 +27,7 @@ def verify(folder,expected=VERSION):
 def probe(folder,home,python=None):
     """Start the actual backend, with no background sync or writes to the user DB."""
     exe=python or folder/'runtime/python.exe'
-    with subprocess.Popen([str(exe),'planner.py','--test'],cwd=folder,
+    with subprocess.Popen([str(exe),'planner.py','--test','--probe'],cwd=folder,stdin=subprocess.PIPE,
             env=dict(os.environ,CCU_HOME=str(home)),stdout=subprocess.PIPE,text=True) as proc:
         try:
             q=queue.Queue()
@@ -47,7 +47,8 @@ def probe(folder,home,python=None):
                 raise RuntimeError('Katalog oder Datenbank nicht bereit')
             result=post('plan',dict(m['state'],targets=[],items=[]))
             if 'best' not in result:raise RuntimeError('Planung fehlgeschlagen')
-            post('quit',{})
+            proc.stdin.write('stop\n')
+            proc.stdin.flush()
             if proc.wait(timeout=10):raise RuntimeError('Diagnose fehlgeschlagen')
         finally:
             if proc.poll() is None:proc.kill()
@@ -66,10 +67,20 @@ def switch(stage,target,check):
     if exists:print('Vorversion bleibt erhalten:',previous)
 
 def install():
-    target=Path(os.environ['LOCALAPPDATA'])/'CCU Fleet Planner'
+    profile=Path(os.getenv('CCU_HOME') or Path.home()/'.ccu-fleet').resolve()
+    target=Path(sys.argv[1]) if len(sys.argv)>1 else install_path(profile)
+    if not target.is_absolute() or target.is_symlink() or getattr(target,'is_junction',lambda:False)():
+        raise ValueError('Bitte einen lokalen absoluten Programmordner auswählen')
+    target=target.resolve()
+    if profile.is_relative_to(target) or target.is_relative_to(profile) or target==Path(target.anchor):
+        raise ValueError('Programm und Profil müssen getrennt bleiben')
+    if target.exists() and any(target.iterdir()):
+        if not (target/'manifest.json').is_file() or not (target/'planner.py').is_file() or (target/'.git').exists():
+            raise ValueError('Bitte einen leeren Programmordner wählen')
+    if (profile/'update-journal.json').exists():raise RuntimeError('Offenes Update zuerst prüfen')
     if ROOT.is_relative_to(target.resolve()) or target.resolve().is_relative_to(ROOT):
         raise ValueError('ZIP separat außerhalb des Installationsordners entpacken')
-    if target.exists() and not (target/'FleetPlanner.exe').is_file():
+    if target.exists() and any(target.iterdir()) and not (target/'FleetPlanner.exe').is_file():
         raise ValueError('Unbekannter Zielordner')
     import ctypes
     kernel=ctypes.WinDLL('kernel32',use_last_error=True)
@@ -79,6 +90,15 @@ def install():
         raise RuntimeError('Planer zuerst im Tray beenden')
     files=verify(ROOT)
     data=Path(os.getenv('CCU_HOME') or Path.home()/'.ccu-fleet')/'planner.sqlite'
+    target.parent.mkdir(parents=True,exist_ok=True)
+    profile.mkdir(parents=True,exist_ok=True)
+    if shutil.disk_usage(target.parent).free<sum((ROOT/n).stat().st_size for n in files)*2+64*1024**2:
+        raise ValueError('Zu wenig Speicherplatz am Ziel')
+    def finish(app):
+        probe(app,home)
+        tmpfile=profile/'installation.tmp'
+        tmpfile.write_text(json.dumps({'path':str(app)}),encoding='utf8')
+        tmpfile.replace(profile/'installation.json')
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         stage=Path(tmp)/'App'
         home=Path(tmp)/'Test'
@@ -91,6 +111,6 @@ def install():
             shutil.copyfile(ROOT/name,dest)
         verify(stage)
         probe(stage,home)
-        switch(stage,target,lambda app:probe(app,home))
+        switch(stage,target,finish)
     print('Installation geprüft.')
 if __name__=='__main__':install()

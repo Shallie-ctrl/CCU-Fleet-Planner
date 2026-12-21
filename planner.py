@@ -1,3 +1,5 @@
+import shutil
+from version_info import install_path
 import browse, desktop, market
 defaults={'Galaxy':browse.MMO,'Asgard':'https://www.mmopixel.com/de/star-citizen/asgard-standalone-ship'}
 import chains, notifications, releases
@@ -61,6 +63,12 @@ def wiki():
         names.update(x['name'] for x in d['data'] if x.get('name'))
         if not d['links'].get('next') and names:return sorted(names)
     raise ValueError('Wiki unvollständig')
+session_id=secrets.token_hex(12)
+def pause_state():
+    d,until,session=get('pause4',[-2 if get('paused',False) else 0,0,''])
+    if (d==-1 and session!=session_id) or (d>0 and time.time()*1000>=until):return False,0,0
+    return d!=0,d,until
+
 def rates():
     s=fetch('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml',True)
     return [float(re.search(r"""USD['"]\s+rate=['"]([0-9.]+)""",s)[1]),re.search(r"""time=['"]([0-9-]+)""",s)[1]]
@@ -95,7 +103,7 @@ def refresh(daily=False):
                     events=get('events',[])
                     if not events or events[0]['key']!=event['key']:
                         with db() as c:put(c,'events',[event]+events[:99])
-                        if tray and not get('paused',False):
+                        if tray and not pause_state()[0]:
                             notifications.show(ROOT,HOME,model(),address,event)
         except Exception as e:
             status='Shop offline · '+str(e)[:100]
@@ -105,6 +113,11 @@ def refresh(daily=False):
                 try:
                     v=fn()
                     if not v:raise ValueError('Keine Daten')
+                    if k=='ships':
+                        if not isinstance(v,list) or len({x['name'] for x in v})!=len(v) or len(v)<len(get('ships'))*.8:raise ValueError('Unvollständige Schiffsliste')
+                        browse.assess([dict(x,offers=[]) for x in v])
+                        catalog(get('data'),v)
+                    if k=='rate' and not 0<v[0]<100:raise ValueError('Kurs ungültig')
                     with db() as c:put(c,k,v)
                 except Exception as e:status+=' · '+k+' offline'
                 revision+=1
@@ -125,7 +138,7 @@ failure=''
 def options():
     return dict(dict(autoCheck=True,autoDownload=True,autoInstall=True,beta='-beta.' in delivery.VERSION,gaming=False),**get('updates3',{}))
 def installed():
-    return tray and not os.getenv('CCU_HOME') and ROOT==(Path(os.environ['LOCALAPPDATA'])/'CCU Fleet Planner').resolve()
+    return tray and not os.getenv('CCU_HOME') and ROOT==install_path(HOME) and (ROOT/'manifest.json').is_file()
 def status_update():
     return dict(prefs=options(),checked=get('checked3',0),info=get('info3'),progress=progress,
                 trusted=bool(delivery.TRUSTED_REPO),installed=installed(),failure=failure,
@@ -140,11 +153,12 @@ def stage_update(info):
         try:info['stage']=delivery.prepare(info,HOME,report)
         finally:progress=None
 def handoff(info):
-    if not installed() or options()['gaming'] or (HOME/'update-journal.json').exists() or not syncing.acquire(False):
-        raise ValueError('Installation zurückgestellt. Gaming, Synchronisierung oder Wiederherstellung aktiv.')
+    if (HOME/'shop.active').exists() or not installed() or options()['gaming'] or (HOME/'update-journal.json').exists() or not syncing.acquire(False):
+        raise ValueError('Installation zurückgestellt. Shop, Gaming, Synchronisierung oder Wiederherstellung aktiv.')
     try:
         stage=info['stage']
         import updater
+        if shutil.disk_usage(ROOT.parent).free<128*1024**2:raise ValueError('Speicherplatz am Installationsort prüfen')
         updater.verify(stage,info['tag'].lstrip('v'))
         with lock:
             chains.snapshot(DB,True)
@@ -176,9 +190,12 @@ def check_release(repo,manual=False):
         pending=info
         public={k:info[k] for k in ('url','notes','tag')}
         with db() as c:put(c,'info3',public)
-        if tray and not get('paused',False) and get('seenRelease')!=info['url']:
-            notifications.show(ROOT,HOME,{'pics':{}},address,releases.message(public),postpone=postpone_update)
-            with db() as c:put(c,'seenRelease',info['url'])
+        if tray and get('seenRelease')!=info['url']:
+            event=dict(releases.message(public),key=info['url'],time=int(time.time()*1000))
+            with lock,db() as c:
+                put(c,'events',[event]+get('events',[])[:99])
+                put(c,'seenRelease',info['url'])
+            if not pause_state()[0]:notifications.show(ROOT,HOME,{'pics':{}},address,event,postpone=postpone_update)
         if installed() and info.get('download') and options()['autoDownload']:
             stage_update(info)
             if not manual and not (HOME/('blocked-'+info['tag'].lstrip('v'))).exists() and options()['autoInstall'] and get('later3',0)<=time.time():
@@ -402,13 +419,30 @@ class Handler(BaseHTTPRequestHandler):
                         with db() as c:put(c,'quotes',hist)
                     result=logs
 
+            elif action=='fx':
+                result=rates()
+                if not 0<result[0]<100:raise ValueError('Kurs ungültig')
+                with db() as c:put(c,'rate',result)
             elif action=='alerts':
                 if s.get('demo'):
                     if not tray:raise ValueError('Die Vorschau benötigt den Windows-Tray-Start.')
                     notifications.show(ROOT,HOME,model(),address,notifications.demo(),True)
-                if type(s.get('pause'))==bool:
-                    with db() as c:put(c,'paused',s['pause'])
-                result=dict(repo=delivery.TRUSTED_REPO,paused=get('paused',False),events=get('events',[]))
+                with lock,db() as c:
+                    events=get('events',[])
+                    prefs=get('ui3',{})
+                    duration=s.get('duration')
+                    if type(s.get('pause'))==bool:duration=-2 if s['pause'] else 0
+                    if duration is not None:
+                        if type(duration)!=int or duration not in (-2,-1,0,1800,3600,14400):raise ValueError('Dauer prüfen')
+                        put(c,'pause4',[duration,int((time.time()+duration)*1000) if duration>0 else 0,session_id])
+                    if s.get('clear') is True or 'remove' in s:
+                        events=[] if s.get('clear') is True else [e for e in events if e['time']!=s['remove']]
+                        put(c,'events',events)
+                    if s.get('readAll') is True:
+                        prefs['read']=int(time.time()*1000)
+                        put(c,'ui3',prefs)
+                paused,duration,until=pause_state()
+                result=dict(repo=delivery.TRUSTED_REPO,paused=paused,duration=duration,until=until,events=events,read=prefs.get('read',0))
             elif action=='pair':
                 key=secrets.token_urlsafe(24) if s else ''
                 with db() as c:put(c,'pair',key)
@@ -457,6 +491,7 @@ if __name__=='__main__':
         host='127.0.0.1:'+str(server.server_port)
         address='http://'+host+'/'+token+'/'
         if tray:
+            (HOME/'shop.active').unlink(missing_ok=True)
             import ctypes
             kernel=ctypes.WinDLL('kernel32')
             kernel.OpenEventW.restype=ctypes.c_void_p
@@ -464,12 +499,19 @@ if __name__=='__main__':
             threading.Thread(target=notifications.brand_tray,args=(ROOT,),daemon=True).start()
             threading.Thread(target=updates,daemon=True).start()
             threading.Thread(target=listen,daemon=True).start()
-        if '--test' in sys.argv:print(address,flush=True)
+        if '--test' in sys.argv:
+            if '--probe' in sys.argv:
+                def finish_probe():
+                    if sys.stdin.readline().strip()=='stop':server.shutdown()
+                threading.Thread(target=finish_probe,daemon=True).start()
+            print(address,flush=True)
         else:
             desktop.show(ROOT,HOME,address)
             threading.Thread(target=loop,daemon=True).start()
         try:server.serve_forever()
-        finally:desktop.stop()
+        finally:
+            server.server_close()
+            desktop.stop()
     except Exception:
         (HOME/'error.log').write_text(traceback.format_exc(),encoding='utf8')
         raise

@@ -57,4 +57,35 @@ def products(ships,names,items,extras,pictures):
             if not module_row['img']:
                 module_row['img']=package.get('img','')
                 module_row['note']+=' · Abbildung des Schiffspakets'
-    return list(entries.values())
+    return assess(list(entries.values()))
+
+def assess(rows):
+    import unicodedata,math
+    def key(n):return unicodedata.normalize('NFKD',n.casefold()).encode('ascii','ignore').decode()
+    images={}
+    for x in rows:
+        if x.get('img'):images.setdefault(key(x['name']),set()).add(x['img'])
+    for x in rows:
+        flags=x['audit']=[]
+        opts=images.get(key(x['name']),set())
+        if not x.get('img') and len(opts)==1:x['img']=next(iter(opts))
+        if not x.get('img'):flags.append('Kein eindeutiges Bild')
+        for k in ('lengthM','beamM','heightM','massKg','scmSpeedMs','navSpeedMs','shieldHp','hullHp','armorHp','crewMin','crewMax','beds','largestBoxScu','cargoScu','standardPriceUsd','storePriceUsd','crewStations','quantumSpeedMs','zeroToScmS'):
+            v=x.get(k)
+            if v is not None and (type(v) not in (float,int) or not math.isfinite(v) or v<0):
+                flags.append('Ungültiger Wert für '+k)
+                x[k]=None
+        if (x.get('crewMin') or 0)>(x.get('crewMax') or 0) and x.get('crewMax') is not None:
+            flags.append('Besatzung widersprüchlich')
+            x['crewMin']=x['crewMax']=None
+        grids=x.get('cargoGrids')
+        if grids and x.get('cargoScu') is not None:
+            try:
+                if sum(g['scu']*g['count'] for g in grids)!=x['cargoScu']:flags.append('Frachtgitter und Kapazität weichen ab')
+            except (TypeError,KeyError):flags.append('Frachtgitter unklar')
+        if not x.get('wikiGameVersion'):flags.append('Kein Patchnachweis')
+        for o in x['offers']:
+            if type(o.get('p')) not in (int,float) or not 0<o['p']<1000000:
+                o['p']=None
+                flags.append('Angebot ohne gesicherten Preis')
+    return rows

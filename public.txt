@@ -89,3 +89,8 @@ ui.html
 updater.py
 version_info.py
 check_install.py
+setup.ps1
+uninstall.ps1
+test_four.py
+catalog_audit.py
+DATENPRUEFUNG.md

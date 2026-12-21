@@ -8,7 +8,7 @@ async function session(round){
  const base=await new Promise((ok,fail)=>{proc.stdout.once('data',d=>ok(String(d).trim()));proc.on('exit',()=>fail(Error('Start fehlgeschlagen')))})
  const fetch=(url,opts)=>global.fetch(base+url,{...opts,headers:{Origin:new URL(base).origin}})
  const html=await (await fetch('')).text()
- const elements={},window={},location={hash:''},document={querySelectorAll:()=>[],createElement:()=>({}),getElementById:id=>elements[id]??={value:'',checked:false,classList:{add(){},remove(){}},scrollIntoView(){},append(){}}}
+ const elements={},window={},location={hash:''},document={querySelectorAll:()=>[],createElement:()=>({}),getElementById:id=>elements[id]??={value:'',checked:false,classList:{add(){},remove(){}},scrollIntoView(){},focus(){},reset(){},append(){}}}
  const js=html.split('<script>')[1].split('\nload().then(')[0]
  await eval('(async()=>{'+js+`
  await load()
@@ -66,6 +66,11 @@ async function session(round){
    assert.equal((await api('visible',[simulated])).added,0)
    await load()
    assert.equal(s.items.length,1)
+   $('kind').value='Schiff';editItem(-1)
+   $('dst').value='Galaxy';hangarReference()
+   $('policy').value='keep';$('units').value='1';$('currency').value='EUR';$('cost').value='288';$('ilti').checked=true
+   await item()
+   assert.equal(s.items.length,2)
    s.targets=['Galaxy'];await draw()
    assert.ok($('result').innerHTML.includes('Speichern & teilen'))
    fromPlan(0)
@@ -78,6 +83,10 @@ async function session(round){
    assert.deepEqual(marks,['Galaxy'])
    assert.equal(s.items[0].policy,'keep')
    assert.equal(s.items[0].dst,'Ursa')
+   assert.equal(s.items.length,2)
+   const manual=s.items[1]
+   assert.ok(manual.kind==='Hangar' && manual.dst==='Galaxy' && manual.policy==='keep' && !manual.syncId && manual.lti && manual.eur===28800)
+   console.log('Manueller Hangar mit EUR und LTI nach Neustart OK')
    await library()
    assert.equal(savedRoutes[0].name,'Galaxy')
    assert.equal(s.targets[0],'Galaxy')

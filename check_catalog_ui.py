@@ -74,7 +74,14 @@ with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
     page.evaluate("""receive({data:[{syncId:'1'.repeat(64),src:'',dst:'Galaxy',wb:false,kind:'Hangar',cents:0,insurance:'LTI',lti:true,melt:null,notes:'Test'}]})""")
     page.get_by_text('Auswahl übernehmen').click()
     page.wait_for_function("() => s.items.length===1")
+    page.get_by_text('+ Schiff oder CCU',exact=True).click()
+    page.locator('#dst').fill('Asgard')
+    page.locator('#units').fill('2')
+    with page.expect_response(lambda r:r.url.endswith('/plan')):
+     page.locator('#edit button.primary').click()
+    page.wait_for_function("() => s.items.length===2")
    else:
+    assert page.evaluate("s.items[1].dst==='Asgard' && s.items[1].qty===2")
     page.locator('#groups').get_by_text('Gemerkt').click()
     expect(page.locator('#productGrid .product')).to_have_count(1)
     assert page.evaluate("s.items[0].dst==='Galaxy' && s.items[0].policy==='keep' && !s.targets.length")

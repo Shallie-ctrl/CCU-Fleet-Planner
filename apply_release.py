@@ -99,7 +99,8 @@ def apply(home,target):
 
 if __name__=='__main__':
     home=Path.home()/'.ccu-fleet'
-    target=Path(os.environ['LOCALAPPDATA'])/'CCU Fleet Planner'
+    from version_info import install_path
+    target=install_path(home)
     with (home/'updates.log').open('a',encoding='utf8') as log:
         try:
             apply(home,target)

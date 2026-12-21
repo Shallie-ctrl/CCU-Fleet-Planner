@@ -17,13 +17,15 @@ $layoutText=@'
 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="tray" Content="In Tray"/><Button x:Name="mini" Content="─"/><Button x:Name="maxi" Content="□"/><Button x:Name="exitApp" Content="✕"/></StackPanel>
 <Image x:Name="logo" Width="25" Margin="9,0"/><TextBlock Foreground="#E5BE85" VerticalAlignment="Center" FontWeight="SemiBold" Text="CLIN   /   CCU Fleet Planner     ·     vVERSION_LABEL"/>
 </DockPanel>
-<StackPanel x:Name="tools" DockPanel.Dock="Top" Visibility="Collapsed" Orientation="Horizontal"><Button x:Name="back" Content="← Zum Planer"/><Button x:Name="hang" Content="Hangar"/><Button x:Name="buy" Content="Buybacks"/><Button x:Name="readRows" Content="Diese Seite prüfen"/><Button x:Name="forget" Content="Sitzung trennen"/><TextBlock x:Name="origin" Foreground="White" VerticalAlignment="Center"/></StackPanel>
+<WrapPanel x:Name="tools" DockPanel.Dock="Top" Visibility="Collapsed" Orientation="Horizontal"><Button x:Name="back" Content="← Zum Planer"/><Button x:Name="prevSite" Content="←"/><Button x:Name="nextSite" Content="→"/><Button x:Name="reloadSite" Content="Neu laden"/><Button x:Name="homeSite" Content="Shop"/><Button x:Name="hang" Content="Hangar"/><Button x:Name="buy" Content="Buybacks"/><Button x:Name="readRows" Content="Diese Seite prüfen"/><Button x:Name="forget" Content="Sitzung trennen"/><Button x:Name="outside" Content="Extern öffnen"/><TextBlock x:Name="origin" Foreground="White" VerticalAlignment="Center"/></WrapPanel>
 <Grid x:Name="contentArea"><TextBlock x:Name="progress" Foreground="White" FontSize="17" VerticalAlignment="Center" HorizontalAlignment="Center" Text="WebView2 wird vorbereitet …"/></Grid>
 </DockPanel></Window>
 '@
 [xml]$layout=$layoutText.Replace('VERSION_LABEL',$versionLabel)
 $win=[Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new($layout))
 function part($n){$win.FindName($n)}
+Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class ClinApp { [DllImport("shell32.dll",CharSet=CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id); }'
+[void][ClinApp]::SetCurrentProcessExplicitAppUserModelID('CLIN.CCUFleetPlanner')
 $win.Icon=[Windows.Media.Imaging.BitmapFrame]::Create([uri](Join-Path $root 'CCU_Fleet_Planer.ico'))
 (part logo).Source=$win.Icon
 function maximize {if($win.WindowState -eq 'Maximized'){$win.WindowState='Normal'}else{$win.WindowState='Maximized'}}
@@ -88,29 +90,81 @@ function createView($profile){
 $app=createView 'PlannerView'
 $rsi=createView 'RsiView'
 $rsi.Visibility='Collapsed'
+$mmo=createView 'MmopixelView'
+$mmo.Visibility='Collapsed'
+$script:site=$rsi
+$busyFile=Join-Path $homeDir 'shop.active'
 function plannerView {
- $rsi.Visibility='Collapsed';(part tools).Visibility='Collapsed';$app.Visibility='Visible'
+ $script:deadline=$null
+ (part readRows).IsEnabled=$true
+ $mmo.Visibility='Collapsed'
+ $rsi.Visibility='Collapsed'
+ (part tools).Visibility='Collapsed'
+ $app.Visibility='Visible'
+ Remove-Item -LiteralPath $busyFile -Force -ErrorAction SilentlyContinue
+}
+function showShop($address){
+ $uri=[uri]$address
+ if($uri.Scheme -ne 'https' -or !$uri.IsDefaultPort -or $uri.UserInfo){return}
+ if($uri.Host -match '^(www\.)?mmopixel\.com$'){$script:site=$mmo}
+ elseif($uri.Host -match '^([\w-]+\.)*robertsspaceindustries\.com$'){$script:site=$rsi}
+ else{return}
+ [IO.File]::WriteAllText($busyFile,'shop')
+ $app.Visibility='Collapsed'
+ $mmo.Visibility='Collapsed'
+ $rsi.Visibility='Collapsed'
+ $script:site.Visibility='Visible'
+ (part tools).Visibility='Visible'
+ (part origin).Text=$uri.Host
+ (part readRows).Visibility=if($script:site -eq $rsi){'Visible'}else{'Collapsed'}
+ if($script:site.Source -ne $uri){$script:site.Source=$uri}
 }
 function browserLogin {
- $answer=[Windows.MessageBox]::Show('Anmeldung im Standardbrowser fortsetzen? Die Sitzung bleibt dort. Für den Import aus dem Browser wird die optionale Erweiterung benötigt.','RSI-Anmeldung','YesNo')
- if($answer -eq 'Yes'){[void][Diagnostics.Process]::Start("https://robertsspaceindustries.com/"+$script:rsiPath)}
+ $answer=[Windows.MessageBox]::Show('Der Anbieter benötigt möglicherweise einen externen Browser. Die externe Sitzung bleibt dort. Anmeldeseite öffnen?','Anmeldung','YesNo')
+ if($answer -eq 'Yes'){
+  $login=if($script:site -eq $rsi){'https://robertsspaceindustries.com/en/connect'}else{'https://www.mmopixel.com/'}
+  [void][Diagnostics.Process]::Start($login)
+ }
 }
-function openRsi($path){
- $script:rsiPath=$path
- $app.Visibility='Collapsed';(part tools).Visibility='Visible';$rsi.Visibility='Visible'
- $rsi.Source=[uri]("https://robertsspaceindustries.com/"+$path)
-}
+function openRsi($path){showShop ('https://robertsspaceindustries.com/'+$path)}
+(part prevSite).Add_Click({if($script:site.CanGoBack){$script:site.GoBack()}})
+(part nextSite).Add_Click({if($script:site.CanGoForward){$script:site.GoForward()}})
+(part reloadSite).Add_Click({if($script:site.CoreWebView2){$script:site.Reload()}})
+(part homeSite).Add_Click({if($script:site -eq $rsi){openRsi 'en/pledge'}else{showShop 'https://www.mmopixel.com/'}})
+(part outside).Add_Click({
+ $u=$script:site.Source
+ if($u.Scheme -eq 'https' -and !$u.Query -and !$u.Fragment -and $u.AbsolutePath -notmatch 'auth|token|payment|callback'){[void][Diagnostics.Process]::Start($u.AbsoluteUri)}
+ else{browserLogin}
+})
+$mmo.Add_CoreWebView2InitializationCompleted({param($sender,$e)
+ if(!$e.IsSuccess){(part origin).Text='Shop konnte nicht starten';return}
+ $core=$sender.CoreWebView2
+ $core.Settings.IsPasswordAutosaveEnabled=$false
+ $core.Settings.IsGeneralAutofillEnabled=$false
+ $core.Add_SourceChanged({param($sender,$e) if($script:site -eq $mmo){(part origin).Text=([uri]$sender.Source).Host}})
+ $core.Add_NavigationStarting({param($sender,$e)
+ if($e.Uri -ne 'about:blank' -and $e.Uri -notmatch '^https://([\w-]+\.)*mmopixel\.com/'){
+  $e.Cancel=$true
+  (part origin).Text='Externer Anbieter blockiert · Extern öffnen'
+ }
+ })
+ $core.Add_NewWindowRequested({param($sender,$e)
+ $e.Handled=$true
+ if($e.IsUserInitiated -and $e.Uri -match '^https://(www\.)?mmopixel\.com/'){$sender.Navigate($e.Uri)}
+ })
+})
 (part back).Add_Click({plannerView})
 (part hang).Add_Click({openRsi 'account/pledges'})
 (part buy).Add_Click({openRsi 'account/buy-back-pledges'})
 (part forget).Add_Click({
- if($rsi.CoreWebView2){$rsi.CoreWebView2.CookieManager.DeleteAllCookies();$rsi.CoreWebView2.Navigate('about:blank')}
+ if($script:site.CoreWebView2){$script:site.CoreWebView2.CookieManager.DeleteAllCookies();$script:site.CoreWebView2.Navigate('about:blank')}
  plannerView
 })
 $scan=[IO.File]::ReadAllText((Join-Path $root 'HangarImport\scan.js'))
 (part readRows).Add_Click({
  if(!$rsi.CoreWebView2 -or $rsi.Source.AbsoluteUri -notmatch '^https://robertsspaceindustries\.com/(?:[a-z]{2}/)?account/(pledges|buy-back-pledges|buyback|hangar)(/|\?|#|$)'){
  [void][Windows.MessageBox]::Show('Zuerst den RSI-Hangar oder die Rückkaufliste öffnen.');return}
+ $script:automatic=$false
  (part readRows).IsEnabled=$false
  $script:deadline=[datetime]::UtcNow.AddSeconds(12)
  [void]$rsi.ExecuteScriptAsync("($scan)().then(rows=>window.chrome.webview.postMessage(rows)).catch(()=>window.chrome.webview.postMessage([]))")
@@ -120,6 +174,13 @@ $rsi.Add_CoreWebView2InitializationCompleted({param($sender,$e)
  $core=$sender.CoreWebView2
  $core.Settings.IsPasswordAutosaveEnabled=$false
  $core.Settings.IsGeneralAutofillEnabled=$false
+ $core.Add_NavigationCompleted({param($sender,$e)
+ if($e.IsSuccess -and $script:site -eq $rsi -and $rsi.Visibility -eq 'Visible' -and $sender.Source -match '^https://robertsspaceindustries\.com/(?:[a-z]{2}/)?account/(pledges|buy-back-pledges|buyback|hangar)(/|\?|#|$)'){
+  $script:deadline=[datetime]::UtcNow.AddSeconds(15)
+  [void]$rsi.ExecuteScriptAsync("setTimeout(async()=>{try{const rows=await ($scan)();if(rows.length)window.chrome.webview.postMessage(rows)}catch{}},1800)")
+  $script:automatic=$true
+ }
+ })
  $core.Add_WebMessageReceived({param($sender,$e)
  if(!$script:deadline -or $e.Source -notmatch '^https://robertsspaceindustries\.com/(?:[a-z]{2}/)?account/(pledges|buy-back-pledges|buyback|hangar)(/|\?|#|$)'){return}
  $script:deadline=$null;(part readRows).IsEnabled=$true
@@ -138,7 +199,8 @@ $rsi.Add_CoreWebView2InitializationCompleted({param($sender,$e)
  $core.Add_SourceChanged({param($sender,$e) (part origin).Text=([uri]$sender.Source).Host})
  $core.Add_NewWindowRequested({param($sender,$e)
  $e.Handled=$true
- if($e.IsUserInitiated){$win.Dispatcher.InvokeAsync([Action]{browserLogin}) | Out-Null}
+ if($e.IsUserInitiated -and $e.Uri -match '^https://([\w-]+\.)*robertsspaceindustries\.com/'){$sender.Navigate($e.Uri)}
+ elseif($e.IsUserInitiated){$win.Dispatcher.InvokeAsync([Action]{browserLogin}) | Out-Null}
  })
 })
 $app.Add_CoreWebView2InitializationCompleted({param($sender,$e)
@@ -147,11 +209,14 @@ $app.Add_CoreWebView2InitializationCompleted({param($sender,$e)
  $core.Add_NavigationStarting({param($sender,$e) if($e.Uri.Split('#')[0] -ne $base -and !$e.Uri.StartsWith('blob:')){$e.Cancel=$true}})
  $core.Add_NewWindowRequested({param($sender,$e)
  $e.Handled=$true
- if($e.Uri -match '^https://(robertsspaceindustries\.com|www\.mmopixel\.com|openhangar\.space|github\.com|app\.openhangar\.space)/'){[void][Diagnostics.Process]::Start([string]$e.Uri)}
+ if($e.Uri -match '^https://(([\w-]+\.)*robertsspaceindustries\.com|(www\.)?mmopixel\.com)/'){showShop $e.Uri}
+ elseif($e.Uri -match '^https://(openhangar\.space|github\.com|app\.openhangar\.space)/'){[void][Diagnostics.Process]::Start([string]$e.Uri)}
  })
  $core.Add_WebMessageReceived({param($sender,$e)
  if($e.Source.Split('#')[0] -ne $base){return}
  switch($e.TryGetWebMessageAsString()){
+ 'login'{openRsi 'en/connect'}
+ 'mmo'{showShop 'https://www.mmopixel.com/'}
  'hangar'{openRsi 'account/pledges'}
  'buyback'{openRsi 'account/buy-back-pledges'}
  'galaxy'{openRsi 'en/pledge/ships/galaxy/Galaxy'}
@@ -166,7 +231,7 @@ $t.Interval=[timespan]::FromMilliseconds(180)
 $t.Add_Tick({
  if($script:deadline -and [datetime]::UtcNow -gt $script:deadline){
  $script:deadline=$null;(part readRows).IsEnabled=$true
- [void][Windows.MessageBox]::Show('RSI-Seite konnte nicht gelesen werden.')
+ if(!$script:automatic){[void][Windows.MessageBox]::Show('RSI-Seite konnte nicht gelesen werden.')}
  }
  if($script:line.IsCompleted){
  $lineValue=$script:line.Result
@@ -177,7 +242,7 @@ $t.Add_Tick({
  }
 })
 $t.Start()
-$win.Add_Closed({$t.Stop();$app.Dispose();$rsi.Dispose();[Windows.Threading.Dispatcher]::ExitAllFrames()})
+$win.Add_Closed({$t.Stop();$app.Dispose();$rsi.Dispose();$mmo.Dispose();[Windows.Threading.Dispatcher]::ExitAllFrames()})
 [Windows.Threading.Dispatcher]::Run()
 }catch{
  [void][Windows.MessageBox]::Show("Desktop-Start fehlgeschlagen. Internet und WebView2 Runtime prüfen. Details in desktop.log. "+$_.Exception.Message,'CCU Fleet Planner')

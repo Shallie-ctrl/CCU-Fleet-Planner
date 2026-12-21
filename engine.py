@@ -94,7 +94,7 @@ def solve(prices,shop,state):
         if (total,wb,steps) not in frontier[key]:continue
         i,node,lti,used=key
         if i==len(targets):
-            return dict(cash=cash,total=total,used=total-cash,wb=wb,path=path)
+            return verify_plan(dict(cash=cash,total=total,used=total-cash,wb=wb,path=path),state,limits)
         if node==targets[i] and (lti or not state['lti']):
             push(i+1,'',False,used,total,wb,path)
             continue
@@ -111,3 +111,30 @@ def solve(prices,shop,state):
                 stock=used[:k]+(used[k]+1,)+used[k+1:]
             push(i,e['dst'],lti or e['lti'],stock,total+e['cents'],wb+(e['cents'] if e['wb'] or e.get('fromBuyback') else 0),path+[dict(e,index=i,insured=lti or e['lti'])])
     return None
+
+def verify_plan(result,state,limits):
+    """Reconstruct each terminal ship and reconcile stock and money independently."""
+    ends=['']*len(state['targets'])
+    insured=[False]*len(ends)
+    stock=Counter()
+    total=cash_only=0
+    for step in result['path']:
+        i=step['index']
+        if not 0<=i<len(ends) or ends[i]!=step['src'] or not step['dst']:
+            raise ValueError('Unterbrochene Upgrade-Kette')
+        if step['kind']=='Hangar' and step.get('policy') not in ('use','done','upgrade','token'):
+            raise ValueError('Geschützter Bestand')
+        slot=step['slot']
+        if slot>=0:
+            stock[slot]+=1
+            if slot>=len(limits) or stock[slot]>limits[slot]:raise ValueError('Bestand mehrfach verwendet')
+        ends[i]=step['dst']
+        insured[i]|=bool(step['lti'])
+        if insured[i]!=step['insured']:raise ValueError('Versicherung inkonsistent')
+        total+=step['cents']
+        if step['wb'] or step.get('fromBuyback'):cash_only+=step['cents']
+    if ends!=state['targets'] or (state['lti'] and not all(insured)):
+        raise ValueError('Zielflotte unvollständig')
+    if (total,cash_only,max(total-state['credit'],cash_only),total-result['cash'])!=(result['total'],result['wb'],result['cash'],result['used']):
+        raise ValueError('Guthaben oder Kaufpreis inkonsistent')
+    return result

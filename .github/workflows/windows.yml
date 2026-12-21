@@ -30,6 +30,29 @@ jobs:
           python deploy.py --audit
           if ($LASTEXITCODE) { exit 1 }
           "tag=v$((Get-Content VERSION -Raw).Trim())" >> $env:GITHUB_OUTPUT
+      - name: PowerShell syntax
+        shell: powershell
+        run: |
+          Get-ChildItem *.ps1 | ForEach-Object {
+            $issues = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText($_.FullName), [ref]$null, [ref]$issues)
+            if ($issues.Count) { throw ($issues -join [Environment]::NewLine) }
+          }
+      - name: Autostart registry regression
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = 'HKCU:\Software\CLIN-Test-' + [guid]::NewGuid().ToString()
+          try {
+            foreach ($state in @('missing-key','missing-value','enabled')) {
+              if ($state -eq 'missing-value') { [void](New-Item -Path $run -Force) }
+              if ($state -eq 'enabled') { Set-ItemProperty $run -Name 'CCU Fleet Planner' -Value 'test.exe' }
+              $checked = [bool]((Get-ItemProperty -LiteralPath $run -ErrorAction SilentlyContinue).'CCU Fleet Planner')
+              if ($checked -ne ($state -eq 'enabled')) { throw "Autostart: $state" }
+            }
+          } finally {
+            if (Test-Path $run) { Remove-Item -LiteralPath $run }
+          }
       - name: Windows launcher
         shell: cmd
         run: |
@@ -58,7 +81,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           mkdir dist
           Copy-Item ../CCU_Fleet_Planner_*_Win64.zip*,manifest.json,CHANGELOG.md dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Win64
           path: dist/
@@ -70,7 +93,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: Win64
       - name: Verify and publish

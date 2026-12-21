@@ -32,10 +32,10 @@ def edges(prices,shop,state):
     limits=[]
     checks={(x['src'],x['dst'],x['wb'],x['cents']):x for x in state.get('checks',[]) if 0<=time.time()-x['at']<3600}
     def insert(edge,qty=0):
-        if edge['kind'] in ('Basis','CCU geschätzt'):
+        if edge['kind'] in ('Basis','CCU geschätzt','Offenes Ziel','Früheres CCU','Theoretisch','Warten','Basis angenommen'):
             check=checks.get((edge['src'],edge['dst'],edge['wb'],edge['cents']))
             if check and not check['ok']:return
-            if check:edge['reviewed']=check['qty']>=len(state['targets'])
+            if check and edge['kind'] in ('Basis','CCU geschätzt'):edge['reviewed']=check['qty']>=len(state['targets'])
         edge['slot']=len(limits) if qty else -1
         if qty:limits.append(qty)
         graph[edge['src']].append(edge)
@@ -62,11 +62,14 @@ def edges(prices,shop,state):
         for x in shop:
             if x['ccu']:
                 if not x['wb'] and x['dst'] not in keep and not any(not c['ok'] for c in checks.values()):continue
-                for name,p in prices.items():
+                for name in x.get('origins',prices):
+                    p=prices.get(name,0)
                     if 0<p<x['cents'] and name!=x['dst'] and name not in gap_names:
-                        insert(dict(x,src=name,cents=x['cents']-p,kind=x.get('reason','CCU geschätzt')))
+                        row=dict(x,src=name,cents=x['cents']-p,kind=x.get('reason','CCU geschätzt'))
+                        row.pop('origins',None)
+                        insert(row)
             elif x['lti'] or not state['lti'] or any(i['src'] and i['lti'] for i in state['items']):
-                insert(dict(x,src='',kind='Basis'),x['qty'] if x['qty']<len(state['targets']) else 0)
+                insert(dict(x,src='',kind=x.get('reason','Basis')),x['qty'] if x['qty']<len(state['targets']) else 0)
     graph[''].sort(key=lambda edge:edge.get('policy')!='done')
     return graph,limits
 

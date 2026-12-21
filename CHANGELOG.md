@@ -1,3 +1,12 @@
+## 0.5.0-beta.4.2 · Vier Wege zur Wunschflotte
+
+- **Sofortkauf** berücksichtigt freigegebenen Besitz und eine Stunde gültige eigene Bestätigungen mit Stückzahl. Die Schätzung aus dem Shopstand bleibt separat.
+- **Geduldig sammeln** zeigt Warbond-Kandidaten und fehlende Angebote. Eine offene Verbindung wird als Wertdifferenz berechnet. Für unbelegte Lücken ab 1.000 USD Zielwert oder ohne Verkaufshistorie wird keine Sammelverbindung ergänzt.
+- **Maximales Sparpotenzial** ergänzt früher erfasste Warbond-CCUs bei unverändertem Standardwert. Der frühere Schiffspreis zählt nicht als CCU. Angebote verschiedener Tage müssen nie gleichzeitig verfügbar sein.
+- **Theoretische Planung** verwendet Referenzwerte, freigegebenen Bestand und manuelle Angebote auch ohne aktivierte Shop-Schätzungen. Ein angenommener LTI-Start setzt ein Modell mit LTI-Hinweis voraus. Versicherung und Kaufbarkeit bleiben unbestätigt. Standard-Zwischenstufen ohne Preisvorteil werden weggelassen. Eigene CCUs können über angenommene Zwischenstufen angeschlossen werden.
+
+Bei fehlender Shopkette erscheint die Alternative direkt unter Wunschflotte. Jede Strategie plant alle Ziele gemeinsam. Die Summen sind Alternativen und dürfen nicht addiert werden. Historische und theoretische Schritte bleiben aus der aktuellen Einkaufsliste und den Kaufbestätigungen heraus. Die CCU-Fähigkeit und den Endpreis bei RSI prüfen.
+
 ## 0.5.0-beta.4.1 · Preise und Updateprüfung
 
 - Die Detailansicht und der Vergleich fragen MMOPIXEL beim Öffnen ab. Sie zeigen erkannte Einzelangebote mit Originalwährung, Versicherungsangabe, Abrufzeit und Verfügbarkeit. Bei einem Ausfall wird ein zuvor gespeicherter Stand separat gekennzeichnet.

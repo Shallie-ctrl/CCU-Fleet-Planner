@@ -110,6 +110,15 @@ with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
     page.locator('#groups').get_by_text('Gemerkt').click()
     expect(page.locator('#productGrid .product')).to_have_count(1)
     assert any(x['dst']=='Galaxy' and x['policy']=='keep' for x in persisted['items']) and not persisted['targets']
+    page.locator('#tabs [data-page="0"]').click()
+    page.locator('#target').fill('Ironclad')
+    page.locator('form:has(#target) button.primary').click()
+    expect(page.locator('#future42')).to_contain_text('Angebot abwarten')
+    page.locator('#future42 button').click()
+    expect(page.locator('#mode422')).to_contain_text('Ironclad')
+    page.locator('#mode424 summary').click()
+    expect(page.locator('#mode424')).to_contain_text('Theoretisch · ungeprüft')
+    expect(page.locator('#mode424 a')).to_have_count(0)
    assert not errors,errors
    page.close()
   finally:p.terminate();p.wait()

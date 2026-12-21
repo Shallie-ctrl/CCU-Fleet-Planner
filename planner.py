@@ -286,8 +286,11 @@ def records():
             yield t,[dict(dst=n,ccu=True,cents=x,wb=w,lti=False,url='',qty=0) for x,w in [(standard,False),(price,True)]]
 def strategies(s):
     d=get('data')
-    p,a=catalog(d,get('ships'))
-    try:return compare(s,p,a,d['history'],records(),d['checkedAt'])
+    ships=get('ships')
+    p,a=catalog(d,ships)
+    models={x['name'] for x in ships}|{x['dst'] for x in a if x['ccu']}
+    lti_starts={x['name'] for x in ships if x.get('ltiLastSeen') or x.get('ltiAvailableNow')}
+    try:return compare(s,p,a,d['history'],records(),d['checkedAt'],models,lti_starts)
     except ValueError as e:return dict(error=str(e))
 def plan(s):
     p,a=catalog(get('data'),get('ships'))

@@ -4,14 +4,14 @@ from tempfile import TemporaryDirectory
 import subprocess,sys,os,json,shutil
 import updater,delivery,apply_release,chains
 
-def run(previous,new):
+def run(previous,new,old_version="0.5.0-beta.4"):
     with TemporaryDirectory() as t:
         root=Path(t).resolve()
         target=root/'Flotte ä'
         home=root/'Profil'
         home.mkdir()
         stage=root/'stage'
-        delivery.unpack(previous,target,'0.5.0-beta.4')
+        delivery.unpack(previous,target,old_version)
         delivery.unpack(new,stage,delivery.VERSION)
         assert delivery.version((target/'VERSION').read_text('ascii').strip())<delivery.version(delivery.VERSION)
         exe=None if os.name=='nt' else sys.executable
@@ -42,9 +42,9 @@ with p.db() as c:
         try:updater.switch(stage,target,fail)
         except RuntimeError as err:assert str(err)=='Testabbruch'
         else:raise AssertionError('Rollback fehlt')
-        updater.verify(target,'0.5.0-beta.4')
+        updater.verify(target,old_version)
         updater.switch(stage,target,verify)
         verify(target)
         print('Profil, Rollback und Versionswechsel OK',delivery.VERSION)
 
-if __name__=='__main__':run(Path(sys.argv[1]),Path(sys.argv[2]))
+if __name__=='__main__':run(Path(sys.argv[1]),Path(sys.argv[2]),*sys.argv[3:])

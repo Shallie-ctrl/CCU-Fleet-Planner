@@ -46,7 +46,7 @@ def products(ships,names,items,extras,pictures):
         if not obj:continue
         if not obj.get('img'):obj['img']=x.get('img')
         if re.fullmatch(r'https://robertsspaceindustries\.com/(?:en/)?pledge/[a-zA-Z0-9_./%?&=+-]+',x.get('u') or ''):
-            obj['offers'].append({k:x.get(k) for k in ('n','u','p','wb','ins','stock')})
+            obj['offers'].append({k:x.get(k) for k in ('n','u','p','wb','ins','stock','lim','ig','js','hk','k')})
     for x in entries.values():
         if not re.fullmatch(r'https://media.openhangar.space/[a-zA-Z0-9._/-]+',x.get('img') or ''):x['img']=''
     for module,edition in [('Cargo','Freighter'),('Medical','Hospital'),('Refinery','Refinery')]:
@@ -89,3 +89,27 @@ def assess(rows):
                 o['p']=None
                 flags.append('Angebot ohne gesicherten Preis')
     return rows
+
+def wiki_specs(rows):
+    import math
+    fields={'cargoScu':'cargo_capacity','lengthM':'sizes.length','beamM':'sizes.beam',
+            'heightM':'sizes.height','crewMin':'crew.min','crewMax':'crew.max',
+            'crewStations':'seating.crew_stations','beds':'seating.beds',
+            'medicalBeds':'seating.medical_beds','shieldHp':'shield_hp','scmSpeedMs':'speed.scm'}
+    result={}
+    for row in rows:
+        name=row.get('name')
+        if not isinstance(name,str) or not name.strip():continue
+        if name in result:
+            result[name]=None
+            continue
+        values={}
+        for key,path in fields.items():
+            val=row
+            for part in path.split('.'):
+                val=val.get(part) if isinstance(val,dict) else None
+            if type(val) in (int,float) and 0<=val<10**12 and math.isfinite(val):
+                if key in ('crewStations','crewMin','crewMax','beds','medicalBeds') and val!=int(val):continue
+                values[key]=val
+        result[name]=values
+    return {k:v for k,v in result.items() if v}

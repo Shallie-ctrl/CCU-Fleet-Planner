@@ -24,6 +24,9 @@ with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
    url=p.stdout.readline().strip()
    page=b.new_page(viewport=dict(width=1400,height=950))
    page.route('https://**/*',lambda r:r.abort())
+   page.route('**/market',lambda route:route.fulfill(json=dict(offline=False,rows=[
+      dict(price=249.50,currency='EUR',variant='Galaxy',insurance='LTI',state='gelistet',source='Test',time=1),
+      dict(price=180,currency='USD',variant='Galaxy',insurance='24 Monate',state='ausverkauft',source='Test',time=1)])))
    errors=[]
    page.on('pageerror',lambda e: errors.append(str(e)))
    page.set_default_timeout(4000)
@@ -62,6 +65,9 @@ with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
      expect(offer.locator('b')).to_contain_text(price+' $')
      expect(offer.locator('b')).to_contain_text('€')
     third=detail.locator('.offer').filter(has_text='MMOPIXEL · Drittanbieter')
+    expect(third.locator('#marketValue')).to_contain_text('249,50')
+    expect(third.locator('#marketValue')).to_contain_text('Lifetime Insurance (LTI)')
+    expect(third.locator('#marketValue')).to_contain_text('ausverkauft')
     expect(third.locator('a')).to_have_attribute('href','https://www.mmopixel.com/de/star-citizen/galaxy-standalone-ship')
     if page.evaluate('!!window.chrome?.webview'):
      expect(detail.get_by_role('button',name='RSI Explore · 3D')).to_be_visible()

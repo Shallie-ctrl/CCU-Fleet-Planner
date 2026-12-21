@@ -94,3 +94,5 @@ uninstall.ps1
 test_four.py
 catalog_audit.py
 DATENPRUEFUNG.md
+test_prices.py
+check_upgrade.py

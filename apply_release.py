@@ -24,6 +24,27 @@ def replace_db(db,backup):
     shutil.copyfile(backup,tmp)
     tmp.replace(db)
 
+def profile_state(db):
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect(Path(db).resolve().as_uri()+'?mode=ro',uri=True)) as c:
+        if c.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:
+            raise RuntimeError('Datenbankprüfung fehlgeschlagen')
+        tables={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        settings={}
+        if 'kv' in tables:
+            settings={k:json.loads(v) for k,v in c.execute("SELECT k,v FROM kv WHERE k IN ('state','marks','ui3','updates3')")}
+        routes=c.execute('SELECT id,name,body,hidden FROM routes ORDER BY id').fetchall() if 'routes' in tables else []
+        return settings,routes
+
+def receipt(home,status,old,target):
+    try:
+        tmp=home/'last-update.tmp'
+        tmp.write_text(json.dumps(dict(status=status,previous=old,version=delivery.VERSION,
+                            path=str(target),time=int(time.time()*1000))),encoding='utf8')
+        tmp.replace(home/'last-update.json')
+    except OSError:pass
+
 def apply(home,target):
     root=updater.ROOT
     db=home/'planner.sqlite'
@@ -42,7 +63,9 @@ def apply(home,target):
     try:
         if journal.exists():raise RuntimeError('Offene Wiederherstellung prüfen')
         if not (target/'FleetPlanner.exe').is_file():raise RuntimeError('Installationsordner fehlt')
+        old=(target/'VERSION').read_text('ascii').strip() if (target/'VERSION').exists() else '?'
         backup=chains.snapshot(db,True)
+        before=profile_state(backup)
         record('preparing')
         for name in updater.verify(root):
             dest=stage/name
@@ -53,12 +76,16 @@ def apply(home,target):
         test.mkdir()
         shutil.copyfile(backup,test/'planner.sqlite')
         updater.probe(stage,test)
+        if profile_state(test/'planner.sqlite')!=before:
+            raise RuntimeError('Daten der Testmigration weichen ab')
         record('switching')
         target.rename(previous)
         swapped=True
         stage.rename(target)
         updater.verify(target)
         updater.probe(target,test)
+        if profile_state(test/'planner.sqlite')!=before or profile_state(db)!=before:
+            raise RuntimeError('Profildaten vor Neustart geändert')
         record('starting')
         k.CloseHandle(guard)
         guard=None
@@ -69,6 +96,7 @@ def apply(home,target):
             if proc.poll() is not None:break
             if marker.exists() and marker.read_text()==delivery.VERSION:
                 marker.unlink()
+                receipt(home,'ready',old,target)
                 (home/('blocked-'+delivery.VERSION)).unlink(missing_ok=True)
                 record('ready')
                 journal.unlink()
@@ -91,6 +119,7 @@ def apply(home,target):
             if target.exists():target.rename(target.with_name('CCU-failed-'+uuid.uuid4().hex))
             previous.rename(target)
             if launched:replace_db(db,backup)
+            receipt(home,'rollback',old,target)
         if 'backup' in locals() and journal.exists():journal.unlink()
         if guard:k.CloseHandle(guard)
         if (target/'FleetPlanner.exe').exists():

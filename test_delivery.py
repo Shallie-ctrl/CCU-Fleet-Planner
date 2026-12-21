@@ -92,6 +92,7 @@ class Delivery(unittest.TestCase):
         self.assertEqual((target/'old.txt').exists(),not success)
         with closing(sqlite3.connect(db)) as c:
             self.assertEqual(c.execute('select * from hangar').fetchall(),[('Asgard',)]+([('migration',)] if success else []))
+        self.assertEqual(json.loads((home/'last-update.json').read_text('utf8'))['status'],'ready' if success else 'rollback')
         self.assertFalse((home/'update-journal.json').exists())
         self.assertEqual((home/('blocked-'+delivery.VERSION)).exists(),not success)
     def test_simulated_restart(self):self.simulate(True)

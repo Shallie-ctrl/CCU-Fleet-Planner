@@ -1,26 +1,25 @@
 # CCU Fleet Planner by CLIN
 
-Entwicklungsstand 0.5.0-beta.4 vom 21.12.2026. Grundlage sind das geprüfte Win64-Paket 0.5.0-beta.3.1 und die vorliegenden Projekt- und CI-Dateien. Der aktuelle Stand von main konnte hier nicht direkt abgeglichen werden. Das manuell gepackte Testarchiv enthält den vorhandenen Launcher aus 3.1. GitHub Actions kompiliert ihn aus den mitgelieferten Quellen neu.
+0.5.0-beta.4.1 · 21.12.2026 · Vorabversion für den Update-Test
 
-## Installation und Datenerhalt
+Grundlage sind die GitHub-Quellen der Beta 4 mit Installerkorrektur sowie die beiden späteren Korrekturen für Pfad- und Hangartest. Ein direkter Abgleich mit dem aktuellen main war in der Entwicklungsumgebung nicht möglich. Die drei Masterprompts gelten weiter. Datenbank, WebView2-Profile und Sicherungen bleiben unter dem Benutzerprofil in .ccu-fleet.
 
-Anleitung in Liesmich.txt. Der Planer benötigt Windows x64 und für den integrierten Browser WebView2. Der Installationsordner ist vom Profil getrennt. Die Installation prüft eine Kopie der Datenbank, sichert eine bestehende Version neben dem Programmordner und merkt sich den Pfad in installation.json. Deinstallation lässt das Profil einschließlich lokaler Browserdaten und Sicherungen bestehen. Vor Weitergabe des PCs bei den Händlern abmelden. Persönliche Dateien gehören nicht in das Repository.
+## Veröffentlichung
 
-## Veröffentlichung und Update-Test
+1. Im bestehenden GitHub-Ordner auf main mit git status prüfen, ob lokale Änderungen vorliegen. Diese vorher sichern. Den Inhalt des Quellarchivs einschließlich .github direkt im Projektordner einspielen. Der Ordner .git bleibt bestehen.
+2. DEPLOY.cmd starten. Vor J die Version 0.5.0-beta.4.1 und Shallie-ctrl/CCU-Fleet-Planner kontrollieren. GitHub Actions baut den Launcher neu, testet und veröffentlicht nach Erfolg das Win64-Paket, Manifest und SHA-256 als Vorabrelease. UPDATE-TEST.cmd ist für eine spätere separate 4.2 vorgesehen.
+3. Die installierte Beta 4 in ihrem gewählten Ordner belassen. Vorher eine Sicherung anlegen. Galaxy, Wunschziele, Einstellungen und eine gespeicherte Kette für den Vergleich notieren. Automatische Suche, Download, Installation sowie Beta-Kanal aktivieren, Gaming-Modus ausschalten, aus der Shopansicht zurückkehren.
+4. Zum Test den Planer geöffnet lassen. Die alte Beta 4 prüft beim Start und stündlich. Eine manuelle Suche allein startet dort keine zeitgesteuerte Installation. Nach automatischem Download sind zwei Minuten Verzögerung vorgesehen. Die Installation kann bei laufendem Datenabgleich oder einer Verschiebung warten.
+5. Meldung, Download, Neustart und Version prüfen. In den Einstellungen den letzten Neustart und Pfad sowie Hangar, Wunschflotte, Ketten und Händlerprofile kontrollieren. Das Ergebnis getrennt von den automatischen Tests festhalten. Bei Problemen updates.log und update-journal.json im Profil aufbewahren. Vorversion und Sicherungen behalten.
 
-1. Den Inhalt des GitHub-Quellarchivs einschließlich .github im bestehenden sauberen Repository Shallie-ctrl/CCU-Fleet-Planner auf main einspielen. Lokale Änderungen vorher sichern. Den Ordner .git behalten. Git für Windows und die angemeldete GitHub CLI werden benötigt.
-2. DEPLOY.cmd starten. J bestätigt die öffentliche Veröffentlichung. Die Dateiliste begrenzt den Upload. Windows Actions baut, prüft und veröffentlicht bei Erfolg ein Vorabrelease mit ZIP, SHA-256 und Manifest. Den Erfolg in Actions und Releases prüfen.
-3. Die veröffentlichte Beta 4 installieren. Einen eigenen Ordner mit Leerzeichen wählen. Nach Start die alte Wunschflotte, manuelles Schiff, Versicherung, Ketten und Taskleistensymbol prüfen. In den Einstellungen Beta-Updates und automatische Suche, Download und Installation aktivieren. Gaming-Modus ausschalten, zum Planer zurückkehren.
-4. Erst dann im Quellordner UPDATE-TEST.cmd ausführen. J veröffentlicht 0.5.0-beta.4.1. Den installierten Planer geöffnet lassen. Meldung, Download, Neustart, Versionsanzeige, Installationspfad und Daten kontrollieren. Für den Nachweis die Ergebnisse dokumentieren. Eine manuelle Neuinstallation gilt nicht als automatischer Update-Test.
+## Entwicklung und Prüfumfang
 
-## Änderungen und Prüfstand
+- market.py, planner.py, browse.py und ui.html enthalten Händlerabfrage, Kursabruf und Quellvergleich. Ein Bestellbutton allein belegt keinen Lagerbestand. Der Preisabstand vergleicht den sichtbaren Drittanbieterpreis mit dem geschätzten günstigsten zulässigen RSI-Bruttoangebot. Ein alter Cache wird vom Vergleich ausgeschlossen. Preise aus Drittanbieterangeboten ändern keine CCU-Werte.
+- Quellen sind app.openhangar.space, www.mmopixel.com, api.star-citizen.wiki und die EZB unter www.ecb.europa.eu/stats/eurofxref/. Der mitgelieferte Offlinekurs vom 18.12.2026 beträgt 1,0704 USD pro EUR. DATENPRUEFUNG.md beschreibt nur den gebündelten Datenstand. Die Wiki-Werte erscheinen nach einem vollständigen Abruf. Bei abweichenden Quellen erfolgt keine automatische Korrektur des Bestands.
+- updater.py und apply_release.py prüfen die Testkopie und vergleichen persönliche Daten. Bei erfolgreichem Neustart erscheint eine Bestätigung in den Einstellungen. Bei einem Rückfall auf die alte Beta 4 ist der Bericht last-update.json nur im Profil sichtbar.
+- VERSION, deploy.py, public.txt, .github/workflows/windows.yml und die Benutzerhinweise wurden aktualisiert. check_upgrade.py prüft Ordnerwechsel, Abbruch, Rückkehr und Datenerhalt mit zwei lokalen Win64-Paketen im temporären Verzeichnis. Auf Windows verwendet dieser Test die eingebettete Laufzeit. Der Workflow lädt dafür das veröffentlichte Beta-4-Paket und prüft dessen GitHub-Prüfsumme.
+- Unter Linux bestanden 73 Python-Tests einschließlich test_prices.py und test_delivery.py, der Node-Test test_ui.cjs und das Dateiaudit. Die Paketprüfung nutzt den bisherigen Launcher und den lokalen Python-Interpreter. Der Chromium-Test check_catalog_ui.py mit simulierten Händlerantworten und der Windows-Build stehen auf GitHub aus.
 
-- Installieren.cmd, setup.ps1, uninstall.ps1, updater.py, version_info.py, apply_release.py und check_install.py betreffen Installation, Sicherung und Updatepfad.
-- desktop.ps1, ui.html und planner.py betreffen Browser, Fenster, Hangar, Euro-Rechner und Meldungen. engine.py prüft die Flottenplanung. browse.py und catalog_audit.py prüfen den Katalog. python catalog_audit.py erzeugt DATENPRUEFUNG.md aus dem Offlinebestand.
-- VERSION, deploy.py, DEPLOY.cmd, delivery.py, public.txt, package.txt und .github/workflows/windows.yml bilden den Auslieferungsstand. test_four.py, test_delivery.py, test_ui.cjs und check_catalog_ui.py enthalten die Tests und bisherigen CI-Korrekturen.
-- Lokal unter Linux geprüft mit python -m unittest, node test_ui.cjs, python deploy.py --audit, python build_manifest.py und python pack_release.py. Der Node-Test nutzt ein simuliertes Dokument mit echtem Backend und Neustart. Das Paket wird erneut entpackt und dreimal mit einem isolierten Profil gestartet.
-- Bei Paketübergabe stehen GitHub-Veröffentlichung, echte Windows-Installation, Chromium-Test, WebView2-Anmeldung, Taskleistensymbol, Deinstallation und Update mit Neustart noch aus. Nächster Schritt ist der Windows-Test mit einer Sicherung des bisherigen Profils.
+## Noch offen
 
-## Offene Entwicklung
-
-Die drei Masterprompts bleiben verbindlich. Offen sind insbesondere die Prüfung aller technischen Angaben gegen aktuelle Spielstände, fehlende Bilder, vollständige seitenübergreifende Hangar- und Buyback-Synchronisierung, zentrale Sitzungsverwaltung, Google-Anmeldung je nach Anbieter, vollständiger Händlerpreisabgleich, gemeinsamer Warenkorb und bestätigte Kaufübernahme. Käufe erfolgen nur durch den Nutzer beim Anbieter. Externe Anmeldungen werden nicht automatisch in WebView2 übertragen. Ein gesonderter Test für Abbruch während eines Updates und die Wiederherstellung nach Stromausfall fehlt. Weitere Vereinheitlichung von Dialogen und Kettenansicht steht aus.
+Echter automatischer Wechsel vom laufenden Windows-Programm aus, Wiederherstellung nach Stromausfall, Endpreise mit kontobezogenen Steuern und Gebühren, direkte RSI-Kaufbestätigung, vollständige LIVE-Prüfung aller Modelle, fehlende Bilder und maximale Kistengrößen. Händler können ihre Seiten verändern. Bei unklarer Zuordnung bleibt der Preis unbekannt. Die vollständige Kontoverwaltung, mehrseitiger Hangar- und Buyback-Import, Google-Anmeldung, Warenkorb und Kaufübernahme bleiben Folgeaufgaben. Keine automatischen Käufe.

@@ -286,7 +286,7 @@ async function draw(){
  let t=r.missing.length?'<div class=notice>Keine passende Kette für '+esc(r.missing.join(', '))+'. Diese Ziele sind aus der Summe ausgeschlossen. Verfügbarkeit und LTI-Basis prüfen.</div>':''
  let b=r.best;if(!b){if(r.quote)t+='<div class=card>Mit optionalem Rückkauf geschätzt '+usd(r.quote.cash)+' · '+r.quote.path.map(title).join(' / ')+'</div>';o.innerHTML=t+(t?'':'Keine gemeinsame Kette. Bestand und Mengen prüfen.');return}
  let eur=Math.round(b.cash*(1+s.tax/100)/m.rate[0]),fmt=n=>(n/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'})
- t+='<div class=grid>'+card('Neues Geld · netto',usd(b.cash),'green')+card('Davon Warbond',usd(b.wb))+card('Genutztes Guthaben',usd(b.used))+card('Ca. inkl. MwSt.',fmt(eur),s.budget&&eur>s.budget?'amber':'green')+'</div>'
+ t+='<div class=grid>'+card('Neues Geld · netto',usd(b.cash),'green')+card('Davon Warbond',usd(b.wb))+card('Genutztes Guthaben',usd(b.used))+card(currentRate()?'Ca. inkl. MwSt.':'Ca. inkl. MwSt. · Kurs prüfen',fmt(eur),s.budget&&eur>s.budget?'amber':'green')+'</div>'
  if(s.budget&&eur>s.budget)t+='<p class=amber>Über Budget um '+fmt(eur-s.budget)+'</p>'
  t+='<p>Vor Guthaben '+usd(b.total)+' · Bekannte Kaufpreise im Hangar '+usd(b.path.filter(x=>x.kind==='Hangar').reduce((a,x)=>a+x.paid,0))+'</p>'
  let owned=b.path.filter(x=>x.kind==='Hangar')
@@ -363,7 +363,7 @@ function detailHistory(){
  if(!box.hidden)fillHistory(box,selectedName)
 }
 function refPrice(x){return x.standardPriceUsd??(m.prices[x.name]!=null?m.prices[x.name]/100:null)}
-function gross(p){return Number.isFinite(p)&&m.rate[0]>0?'≈ '+(p*(1+s.tax/100)/m.rate[0]).toLocaleString('de-DE',{style:'currency',currency:'EUR'}):'unbekannt'}
+function gross(p){return Number.isFinite(p)&&m.rate[0]>0?(currentRate()?'≈ ':'Kurs prüfen · ≈ ')+(p*(1+s.tax/100)/m.rate[0]).toLocaleString('de-DE',{style:'currency',currency:'EUR'}):'unbekannt'}
 const compareSet=new Set()
 function addCompare(n){
  if(!archive.some(x=>x.name===n))return $('compareNote').textContent='Bitte einen Katalogeintrag auswählen.'
@@ -371,12 +371,37 @@ function addCompare(n){
  compareSet.add(n);$('compareName').value='';$('compareNote').textContent='';compareView()
 }
 function external(u,t){return /^https:\/\/(www\.mmopixel\.com|robertsspaceindustries\.com)\//.test(u)?'<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(t)+' ↗</a>':''}
-async function marketView(x){
- const box=$('marketValue')
+const euro=n=>n.toLocaleString('de-DE',{style:'currency',currency:'EUR'})
+function currentRate(){
+ const age=Date.now()-Date.parse(m.rate[1]==='18.12.2026 · offline'?'2026-12-18':m.rate[1])
+ return m.rate[0]>0 && age>=-86400000 && age<=7*86400000
+}
+function priceCards(x,data){
+ if(!data?.rows?.length)return '<small>Preis unbekannt · keine eindeutige Händlerangabe</small>'
+ const fresh=Date.now()-m.stamp>=0 && Date.now()-m.stamp<3600000
+ const eligible=x.offers.filter(o=>o.stock===true&&!o.lim&&!o.ig&&!o.js&&o.p>0&&(o.hk===x.name||o.hk===x.name+' - 2 Year')&&['ships','vehicles'].includes(o.k))
+ const base=fresh&&currentRate()&&eligible.length?Math.min(...eligible.map(o=>Math.round(o.p*(100+s.tax)/m.rate[0]))):null
+ const rows=data.rows.map(r=>({...r,eur:r.currency==='EUR'?Math.round(100*r.price):currentRate()?Math.round(100*r.price/m.rate[0]):null}))
+ const available=r=>!data.offline&&r.eur>0&&r.state==='gelistet'
+ const best=Math.min(...rows.filter(available).map(r=>r.eur))
+ let html=data.offline?'<p class=amber>Abruf fehlgeschlagen · letzter gespeicherter Stand</p>':''
+ if(base&&isFinite(best))html+='<p class=green>'+ (best===base?'Preisgleich':(best<base?'MMOPIXEL':'RSI')+' rechnerisch günstiger')+'</p>'
+ for(const r of rows){
+   const diff=base&&!data.offline&&r.eur&&['gelistet','Bestellbutton vorhanden'].includes(r.state)?base-r.eur:null
+   const gap=diff===null?'':(diff===0?'Preisgleich':euro(Math.abs(diff)/100)+' ('+(100*Math.abs(diff)/base).toLocaleString('de-DE',{maximumFractionDigits:1})+' %) '+(diff>0?'unter':'über')+' dem günstigsten RSI-Angebot')
+   html+='<div class="card'+(available(r)&&r.eur===best&&base&&best<base?' green':'')+'"><b>'+esc(r.price.toLocaleString('de-DE',{style:'currency',currency:r.currency}))+(r.currency==='USD'&&r.eur?' · ≈ '+euro(r.eur/100):'')+'</b><br>'+esc(r.variant)+'<br>Versicherung · '+esc(r.insurance==='LTI'?'Lifetime Insurance (LTI)':r.insurance)+' · '+esc(r.state)+'<br><small>'+esc(date(r.time))+' · '+esc(r.source)+'</small>'+(gap?'<p>'+gap+'</p>':'')+'</div>'
+ }
+ return html+'<small>Preisvergleich vor möglichen Zusatzkosten. Steuer, Gebühren, Lieferumfang und Versicherung im Shop prüfen.</small>'
+}
+async function marketView(x,id='marketValue'){
+ const box=$(id)
  if(!box)return
  box.textContent='Preis wird geprüft …'
- const data=await api('market',x.name)
- box.textContent=data.error||data.slice(-5).reverse().map(v=>date(v.time)+' · '+v.price.toLocaleString('de-DE',{style:'currency',currency:v.currency})+' · '+v.state).join(' / ')
+ try{
+   const data=await api('market',x.name)
+   if($(id)!==box)return
+   box.innerHTML=priceCards(x,data)+(data.rows?.length&&!x.market?external(data.url,'Zum Angebot'):'')
+ }catch{box.textContent='Preis unbekannt · Abruf fehlgeschlagen'}
 }
 function compareView(){
  const rows=archive.filter(x=>compareSet.has(x.name))
@@ -384,10 +409,11 @@ function compareView(){
  const fields=[['Produkt',x=>art(x)+'<button onclick="page(8);productDetail('+x.id+')">'+esc(x.name)+'</button><button onclick="compareSet.delete(archive['+x.id+'].name);compareView()">Entfernen</button>'],
  ['Referenzwert',x=>gross(refPrice(x))+'<br>'+usd(refPrice(x)==null?null:refPrice(x)*100)],
  ['RSI · Datenstand',x=>x.offers.map(o=>(o.wb?'Warbond':'Standard')+' · '+gross(o.p)+' · '+esc(String(o.ins||'Versicherung offen').replace(/^(\d+) Mo$/,(_,n)=>n%12?n+' Monate':n/12+(n==12?' Jahr':' Jahre')).replace(/^LTI$/,'Lifetime Insurance (LTI)'))+' '+(o.stock===false?'ausverkauft':external(o.u,'Prüfen'))).join('<br>')||'Kein Eintrag'],
- ['Drittanbieter',x=>x.market?external(x.market,'MMOPIXEL prüfen'):'Ungeprüft'],
+ ['Drittanbieter',x=>(x.market||x.lookup)?'<div id=quote'+x.id+'></div>'+(x.market?external(x.market,'MMOPIXEL prüfen'):''):'Ungeprüft'],
  ...Object.entries({role:'Einsatz',cargoScu:'Fracht (SCU)',crewMin:'Crew min.',crewMax:'Crew max.',lengthM:'Länge (m)',beamM:'Breite (m)',heightM:'Höhe (m)',scmSpeedMs:'SCM (m/s)',shieldHp:'Schilde (HP)',massKg:'Masse (kg)'}).map(([k,l])=>[l,x=>esc(x[k]??'Unbekannt')]),
  ['Module',x=>archive.filter(y=>y.parent===x.name&&y.group==='Module').map(y=>esc(y.name)).join('<br>')||'Keine Daten']]
  $('compareGrid').innerHTML=rows.length?table(['Merkmal',...rows.map(x=>esc(x.name).replaceAll('|','&#124;'))].join('|'),fields.map(([l,f])=>[l,...rows.map(f)])):'Wähle bis zu vier Produkte aus dem Katalog.'
+ if(window.location)for(const x of rows)if(x.market||x.lookup)marketView(x,'quote'+x.id)
 }
 const lessons=[
 [8,'Erste Schritte','First steps','Suche im Katalog ein Schiff und öffne die Detailseite. Mit + Wunschflotte legst du ein Ziel an.','Search the catalog, open a ship and choose + Wunschflotte to set a goal.'],
@@ -447,7 +473,7 @@ async function upload(el){try{let v=JSON.parse(await el.files[0].text());if(Arra
  for(let x of v)if(['Hangar','Buyback'].includes(x.kind))x.policy='keep'
  if(v.some(x=>x.kind==='Hangar'&&s.items.some(y=>y.kind==='Hangar'&&y.src===x.src&&y.dst===x.dst))&&!confirm('Einträge mit diesen Namen sind bereits im Hangar. Wirklich als weitere Exemplare zählen?'))return
  v={...s,items:s.items.concat(v.map(x=>({...x,qty:x.qty||1,wb:x.wb??/warbond|\bWB\b/i.test(x.label||''),kind:x.kind||'Angebot'})))}};if(!confirm('Diese Daten übernehmen? Eine Sicherung ersetzt den aktuellen Plan.'))return;v.checks=[];let r=await api('import',v);if(r.error)throw Error(r.error);v.syncVersion=r.syncVersion;s=v;controls();draw()}catch(e){alert(e)}finally{el.value=''}}
-async function load(){m=await api('get');$('count7').textContent=m.unread||'';if(!s||s.syncVersion!==m.state.syncVersion){s=m.state;controls();if(editing>=0&&s.items[editing]?.conflict)$('edit').hidden=true}$('auto').checked=m.auto;$('rate').textContent='EZB · 1 EUR ≈ '+m.rate[0]+' USD · '+m.rate[1];$('status').textContent=m.status+' · '+date(m.stamp)+(Date.now()-m.stamp>3600000?' · veraltet':'');$('ships').innerHTML=m.names.map(n=>'<option value="'+esc(n)+'">').join('');radar();listShips();await loadBrowse();await draw()}
+async function load(){m=await api('get');$('count7').textContent=m.unread||'';if(!s||s.syncVersion!==m.state.syncVersion){s=m.state;controls();if(editing>=0&&s.items[editing]?.conflict)$('edit').hidden=true}$('auto').checked=m.auto;$('rate').textContent=(currentRate()?'EZB':'Kurs prüfen')+' · 1 EUR ≈ '+m.rate[0]+' USD · '+m.rate[1];$('status').textContent=m.status+' · '+date(m.stamp)+(Date.now()-m.stamp>3600000?' · veraltet':'');$('ships').innerHTML=m.names.map(n=>'<option value="'+esc(n)+'">').join('');radar();listShips();await loadBrowse();await draw()}
 let latestPlan=null,reviewRows=[],lastHour=''
 function rowKey(x){return JSON.stringify([x.src,x.dst,x.wb,x.cents])}
 function grouped(path){
@@ -591,7 +617,7 @@ function diagnose(){
  $('diagnosis').innerHTML=table('Quelle|Datenstand',[
  ['Open Hangar',esc(m.status)+' · '+date(m.stamp)+' · '+m.shop.length+' Einträge'],
  ['EZB',esc(m.rate[1])],['MMOPIXEL',m.marketTime?date(m.marketTime)+' · '+m.marketCount+' zugeordnete Seiten':'Kein erfolgreicher Indexabruf'],
- ['RSI · direkte Shopprüfung','Manuelle Bestätigung erforderlich'],['RSI Explore','Externer Inhalt'],['Star Citizen Wiki','Namensliste im Katalog'],['GitHub',m.repo?esc(m.repo):'Keine Quelle hinterlegt']])
+ ['RSI · direkte Shopprüfung','Manuelle Bestätigung erforderlich'],['RSI Explore','Externer Inhalt'],['Star Citizen Wiki',archive.filter(x=>x.wikiStats).length+' eindeutige technische Zuordnungen'],['GitHub',m.repo?esc(m.repo):'Keine Quelle hinterlegt']])
 }
 async function installNow(){
  const r=await api('install')
@@ -604,12 +630,13 @@ function calculateFx(){
 }
 async function refreshFx(){
  let r=await api('fx');if(r.error)return $('fxOutput').textContent='Offline · letzter Kurs '+m.rate[1]
- m.rate=r;$('fxRate').value='';$('rate').textContent='EZB · 1 EUR ≈ '+r[0]+' USD · '+r[1];calculateFx()
+ m.rate=r;$('fxRate').value='';$('rate').textContent='EZB · 1 EUR ≈ '+r[0]+' USD · '+r[1];calculateFx();await draw();browseList();if(chosen>=0)productDetail(chosen,false)
 }
 async function updateDisplay(){
  const r=await api('updateStatus')
  if(!r.prefs)return
  $('installMode').textContent=r.installed?'Installierte Version · Automatische Installation nach 2 Minuten, sofern aktiviert.':'Portabler Start · Für automatische Installation bitte Installieren.cmd verwenden.'
+ if(r.lastUpdate)$('installMode').textContent+=' · '+(r.lastUpdate.status==='ready'?'Neustart bestätigt':'Rückkehr zur Vorversion')+' · '+r.lastUpdate.previous+' → '+r.lastUpdate.version+' · '+date(r.lastUpdate.time)+' · '+r.lastUpdate.path
  if(r.info)$('releaseInfo').textContent=r.info.tag+' · '+r.info.notes
  $('lastCheck').textContent=(r.checked?'Letzte Prüfung '+date(r.checked):'Noch keine Prüfung')+' · '+(r.failure||r.info?.tag||(r.trusted?'Keine neue Version gemeldet':'Offizielle Quelle offen'))+(r.progress!=null?' · '+r.progress+' %':'')
  $('installUpdate').disabled=!r.available
@@ -724,9 +751,17 @@ function productDetail(i,record=true){
  html+='</div></div></div>'
  if(vehicle)html+='<div id=detailHistory hidden class="card historyBox"></div>'
  if(vehicle){
- html+='<div class=productFacts>'+fact('Besatzung',x.crewMin==null?'–':x.crewMin+(x.crewMax&&x.crewMax!==x.crewMin?'–'+x.crewMax:''))+fact('Fracht',x.cargoScu==null?'–':x.cargoScu+' SCU')+fact('Referenzwert',refPrice(x)==null?'Unbekannt':gross(refPrice(x))+' · '+usd(refPrice(x)*100))+fact('Status',productStage(x))+'</div>'
+ html+='<div class=productFacts>'+fact('Besatzung',x.crewMin==null?'–':x.crewMin+(x.crewMax&&x.crewMax!==x.crewMin?'–'+x.crewMax:''))+fact('Fracht',x.cargoScu==null?'–':x.cargoScu+' SCU'+(x.audit?.some(a=>a.startsWith('Frachtgitter'))?' · widersprüchlich':''))+fact('Referenzwert',refPrice(x)==null?'Unbekannt':gross(refPrice(x))+' · '+usd(refPrice(x)*100))+fact('Status',productStage(x))+'</div>'
  html+='<p>Betten und maximale Boxgröße · nicht verifiziert</p><small>Open Hangar · '+esc(x.wikiGameVersion||'Patch unbekannt')+' · kein bestätigter LIVE-Stand</small>'
+ if(x.wikiStats){
+ const labels={cargoScu:'Fracht (SCU)',lengthM:'Länge (m)',beamM:'Breite (m)',heightM:'Höhe (m)',crewMin:'Crew min.',crewMax:'Crew max.',crewStations:'Stationen',beds:'Schlafplätze',medicalBeds:'Medizinische Betten',shieldHp:'Schilde (HP)',scmSpeedMs:'SCM (m/s)'}
+ const stats=Object.entries(x.wikiStats)
+ const differs=([k,v])=>k!=='beds'&&x[k]!=null&&x[k]!==v
+ const conflicts=stats.filter(differs).length
+ html+='<details><summary>Quellenvergleich · '+conflicts+' Abweichungen · Wiki-Abruf '+date(x.wikiAt)+'</summary><p>Unterschiedliche Patchstände möglich. Wiki-Angaben sind ungeprüft.</p>'+table('Merkmal|Open Hangar|Star Citizen Wiki',stats.map(([k,v])=>[esc(labels[k]||k),esc(k==='beds'?'–':x[k]??'–'),'<span class="'+(differs([k,v])?'amber':'')+'">'+esc(v)+'</span>']))+'</details>'
+ }
  if(x.audit?.length)html+='<p class=amber>'+x.audit.map(esc).join(' · ')+'</p>'
+ if(x.cargoGrids?.length)html+='<details><summary>Frachtgitter laut Quelle</summary>'+x.cargoGrids.map(g=>esc(g.count)+' × '+esc(g.scu)+' SCU').join(' · ')+'</details>'
  if(specs.length)html+='<details open><summary>Technische Daten</summary><div class=productFacts>'+specs.map(([l,k,u])=>fact(l,x[k].toLocaleString('de-DE')+' '+u)).join('')+'</div></details>'
  if(x.components?.length)html+='<details><summary>Ausstattung · '+x.components.length+'</summary>'+x.components.map(c=>'<div class="row offer"><span class=grow>'+esc(parts[c.part]||c.part)+'</span>'+esc((c.count??1)+' × '+(c.model||'–')+' · S'+(c.size??'–'))+'</div>').join('')+'</details>'
  html+='<small>'+esc([x.specsSource,x.wikiGameVersion].filter(Boolean).join(' · ')||'Technische Angaben unvollständig')+'</small>'
@@ -735,17 +770,18 @@ function productDetail(i,record=true){
  const list=related.filter(y=>y.group===g)
  if(list.length)html+='<h2>'+g+'</h2><div class=related>'+list.map(productCard).join('')+'</div>'
  }
- html+='<h2>Angebote</h2><small>Shopstand '+date(['Module','Paints','Pakete'].includes(x.group)&&extraDate?extraDate:m.stamp)+' · EUR geschätzt mit EZB-Kurs und '+esc(s.tax)+' % MwSt. Endpreis und Verfügbarkeit im Shop prüfen.</small>'
+ html+='<h2>Angebote</h2><small>RSI über Open Hangar · '+(Date.now()-m.stamp>3600000?'älter als eine Stunde · ':'')+date(['Module','Paints','Pakete'].includes(x.group)&&extraDate?extraDate:m.stamp)+' · EUR geschätzt ('+esc(m.rate[1])+') mit '+esc(s.tax)+' % MwSt. Endpreis und Verfügbarkeit im Shop prüfen.</small>'
  for(const o of x.offers){
  const eur=Number.isFinite(o.p)&&m.rate[0]>0?(o.p*(1+s.tax/100)/m.rate[0]).toLocaleString('de-DE',{style:'currency',currency:'EUR'}):'–'
- html+='<div class="row offer"><span class=grow>RSI · '+esc(o.wb?'Warbond':'Standard')+' · '+esc(o.n)+'<br><small>'+esc(String(o.ins||'Versicherung offen').replace(/^(\d+) Mo$/,(_,n)=>n%12?n+' Monate':n/12+(n==12?' Jahr':' Jahre')).replace(/^LTI$/,'Lifetime Insurance (LTI)'))+(o.stock===false?' · ausverkauft':'')+'</small></span><b>'+usd(o.p==null?null:o.p*100)+' · ≈ '+eur+'</b>'+external(o.u,'Angebot')+'</div>'
+ html+='<div class="row offer"><span class="grow '+(o.wb?'amber':'')+'">RSI · '+esc(o.wb?'Warbond':'Standard')+' · '+esc(o.n)+'<br><small>'+esc(String(o.ins||'Versicherung offen').replace(/^(\d+) Mo$/,(_,n)=>n%12?n+' Monate':n/12+(n==12?' Jahr':' Jahre')).replace(/^LTI$/,'Lifetime Insurance (LTI)'))+(o.stock===false?' · ausverkauft':o.lim||o.ig||o.js?' · eingeschränkt':o.stock===true?' · im Datenstand gelistet':' · Bestand offen')+'</small></span><b>'+usd(o.p==null?null:o.p*100)+' · ≈ '+eur+'</b>'+external(o.u,'Angebot')+'</div>'
  }
  const bundle=archive.find(v=>v.name===x.bundle)
  if(bundle)html+='<p><button onclick="productDetail('+bundle.id+')">Schiff inklusive Modul · '+esc(bundle.name)+'</button></p>'
  if(!x.offers.length)html+='<p>Kein separates RSI-Angebot im Datenstand.</p>'
- if(x.market)html+='<div class="row offer"><span class=grow>MMOPIXEL · Drittanbieter<br><small>LTI, Lieferumfang, Gebühren und Verkäuferrisiko prüfen. <span id=marketValue></span></small></span>'+external(x.market,esc(x.name)+' ansehen')+'</div>'
+ if(!x.market&&!x.lookup&&vehicle)html+='<p>MMOPIXEL · kein eindeutig zugeordnetes Angebot</p>'
+ if(x.market||x.lookup)html+='<div class="row offer"><div class=grow>MMOPIXEL · Drittanbieter<div id=marketValue></div></div>'+(x.market?external(x.market,esc(x.name)+' ansehen'):'')+'</div>'
  $('detail').innerHTML=html
- if(x.market&&window.location)marketView(x)
+ if((x.market||x.lookup)&&window.location)marketView(x)
  if(record)window.scrollTo?.(0,0)
 }
 

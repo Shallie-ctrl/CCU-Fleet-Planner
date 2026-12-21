@@ -1,4 +1,6 @@
-CCU Fleet Planner by CLIN · 0.5.0-beta.4 · Windows 11 x64
+CCU Fleet Planner by CLIN · 0.5.0-beta.4.1 · Windows 11 x64
+
+Bei installiertem Beta 4 für den automatischen Update-Test das Programm geöffnet lassen. Die folgenden Schritte gelten für die manuelle Installation.
 
 1. Im bisherigen Planer eine Sicherung anlegen. Den Planer auch im Tray beenden.
 2. ZIP vollständig in einen neuen, separaten Ordner entpacken.

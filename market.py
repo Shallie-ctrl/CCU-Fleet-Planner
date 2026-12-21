@@ -1,6 +1,6 @@
 """Public MMOPIXEL pages. Match exact standalone products and keep quotes separate."""
 from html.parser import HTMLParser
-import re, json, time, urllib.request, unicodedata, math
+import re, json, time, urllib.request, unicodedata
 from urllib.parse import urljoin
 
 BASE='https://www.mmopixel.com/de/star-citizen-ships-packages'
@@ -27,27 +27,109 @@ def products(names,html):
     keys={}
     for n in names:keys.setdefault(slug(n),set()).add(n)
     return {next(iter(keys[k])):url for k,url in parser.links.items() if len(keys.get(k,[]))==1}
-def quote(name,url,html):
-    def walk(v):
-        if type(v)==dict:
-            if v.get('@type')=='Product':yield v
-            yield from walk(v.get('@graph'))
-            yield from walk(v.get('itemListElement'))
-            yield from walk(v.get('item'))
-        elif type(v)==list:
-            for x in v:yield from walk(x)
-    for raw in re.findall(r"""<script\b[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>""",html,re.S|re.I):
-        try:data=json.loads(raw)
-        except ValueError:continue
-        for p in walk(data):
-            if slug(str(p.get('name')))!=slug(name)+'-standalone-ship':continue
-            o=p.get('offers')
-            if isinstance(o,list) and len(o)==1:o=o[0]
-            if not isinstance(o,dict) or o.get('@type')!='Offer' or o.get('priceCurrency') not in ('EUR','USD'):continue
-            try:price=float(o['price'])
-            except (TypeError,KeyError,ValueError):continue
-            if not math.isfinite(price) or not 0<price<1000000:continue
-            state={'InStock':'gelistet','OutOfStock':'ausverkauft'}.get(str(o.get('availability')).split('/')[-1],'unbekannt')
-            return dict(price=price,currency=o['priceCurrency'],url=url,state=state,time=int(time.time()*1000))
-    raise ValueError('Kein eindeutiger strukturierter Preis. Bitte den Produktlink prüfen.')
 
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.text=[]
+        self.scripts=[]
+        self.ignore=[]
+    def handle_starttag(self,tag,attrs):
+        if tag in ('script','style','template','noscript'):
+            ld=tag=='script' and str(dict(attrs).get('type')).lower()=='application/ld+json'
+            self.ignore.append((tag,ld))
+    def handle_endtag(self,tag):
+        if self.ignore and self.ignore[-1][0]==tag:self.ignore.pop()
+    def handle_data(self,data):
+        if not self.ignore:self.text.append(data)
+        elif self.ignore[-1][1]:
+            try:self.scripts.append(json.loads(data))
+            except ValueError:pass
+
+def insurance(text):
+    if re.search(r'\b(?:LTI|Lifetime Insurance)\b',text,re.I):return 'LTI'
+    m=re.search(r'\b(\d{1,3})[ -]*(months?|monate?|years?|jahre?)\b',text,re.I)
+    if m:return str(int(m[1])*(1 if m[2].lower().startswith('m') else 12))+' Monate'
+    return 'offen'
+
+def products_ld(v):
+    if isinstance(v,list):
+        for x in v:yield from products_ld(x)
+    elif isinstance(v,dict):
+        if v.get('@type')=='Product':yield v
+        for key in ('@graph','itemListElement','item','mainEntity','hasVariant'):
+            yield from products_ld(v.get(key))
+
+def quotes(name,url,html):
+    page=Page()
+    page.feed(html)
+    page.close()
+    key=slug(name)+'-standalone-ship'
+    rows=[]
+    def add(amount,currency,title,stock,origin):
+        if currency not in ('EUR','USD') or not re.fullmatch(r'\d{1,6}(?:[.,]\d{1,2})?',str(amount)):return
+        price=float(str(amount).replace(',','.'))
+        if price<=0:return
+        rows.append(dict(price=price,currency=currency,url=url,state=stock,time=int(time.time()*1000),
+                         variant=title[:140],insurance=insurance(title),source=origin))
+    for p in products_ld(page.scripts):
+        title=str(p.get('name',''))
+        if slug(title.split('/')[0])!=key:continue
+        offers=p.get('offers')
+        for o in offers if isinstance(offers,list) else [offers]:
+            if not isinstance(o,dict) or o.get('@type')!='Offer':continue
+            if o.get('url') and urljoin(url,str(o['url'])).split('?')[0].rstrip('/')!=url.rstrip('/'):continue
+            state={'InStock':'gelistet','OutOfStock':'ausverkauft','SoldOut':'ausverkauft'}.get(str(o.get('availability')).split('/')[-1],'unbekannt')
+            add(o.get('price'),o.get('priceCurrency'),title+' '+str(o.get('name') or ''),state,'Produktdaten')
+    # Only use the product header up to the server selector, never recommendations.
+    text='\n'.join(' '.join(v.split()) for v in page.text if v.strip())
+    header=re.split(r'\b(?:Beschreibung|Description)\b',text,1,flags=re.I)[0]
+    m=re.search(r'(?:^|\n)'+re.escape(name)+r'\s*[-–]\s*Standalone Ship\b(.{0,180}?)\s*Server\s*:',header,re.I|re.S)
+    if m and len(re.findall(r'Standalone Ship\s*/',header,re.I))<=1:
+        part=m[1]
+        money=re.findall(r'([€$])\s*(\d{1,6}(?:[.,]\d{2})?)(?![\d.,])',part)
+        if len(money)==1 and re.match(r'^\s*(?:/|Gegenstand|Item|[€$])',part,re.I):
+            symbol,amount=money[0]
+            title=name+' · Standalone Ship '+re.split(r'Gegenstand|\bItem\b|[€$]',part,1,flags=re.I)[0].strip()
+            tail=header[m.end():m.end()+300]
+            state='ausverkauft' if re.search('ausverkauft|out of stock|sold out',tail,re.I) else ('Bestellbutton vorhanden' if re.search('Jetzt bestellen|Order Now',tail,re.I) else 'unbekannt')
+            currency='EUR' if symbol=='€' else 'USD'
+            if any(r['currency']==currency for r in rows) and not any(r['currency']==currency and r['price']==float(amount.replace(',','.')) for r in rows):
+                raise ValueError('Produktseite und strukturierter Preis widersprechen sich')
+            if not any(r['currency']==currency for r in rows):
+                add(amount,currency,title,state,'Produktseite')
+            else:
+                for r in rows:
+                    if r['currency']==currency and r['price']==float(amount.replace(',','.')) and r['insurance']=='offen':
+                        r.update(insurance=insurance(title),variant=title)
+    if not rows:raise ValueError('Kein eindeutiger Preis für dieses Modell.')
+    return rows
+
+def quote(name,url,html):
+    rows=quotes(name,url,html)
+    if len(rows)!=1:raise ValueError('Mehrere Angebote')
+    return rows[0]
+
+def euro_rate(fetch):
+    from datetime import date
+    from xml.etree import ElementTree as ET
+    for filename in ('eurofxref-daily.xml','eurofxref-hist-90d.xml'):
+        try:
+            root=ET.fromstring(fetch('https://www.ecb.europa.eu/stats/eurofxref/'+filename,True))
+            rates=[]
+            for day in root.iter():
+                if 'time' not in day.attrib:continue
+                stamp=date.fromisoformat(day.attrib['time'])
+                if not 0<=(date.today()-stamp).days<=7:continue
+                for item in day:
+                    if item.get('currency')=='USD':
+                        value=float(item.get('rate','0'))
+                        if 0<value<100:rates.append((stamp,value))
+            if rates:
+                stamp,value=max(rates)
+                return [value,stamp.isoformat()]
+        except (ET.ParseError,ValueError,OSError):continue
+    raise ValueError('Kein aktueller EZB-Kurs verfügbar')
+
+def product_url(name):
+    return 'https://www.mmopixel.com/de/star-citizen/'+slug(name)+'-standalone-ship'

@@ -13,6 +13,18 @@ async function session(round){
  await eval('(async()=>{'+js+`
  await load()
  await boot()
+ {
+ const oldRate=m.rate,oldStamp=m.stamp
+ m.rate=[1,new Date().toISOString().slice(0,10)];m.stamp=Date.now()
+ const x={name:'Galaxy',offers:[{stock:true,p:100,hk:'Galaxy',k:'ships'}]}
+ const data={rows:[{price:90,currency:'EUR',state:'gelistet',variant:'<test>',insurance:'LTI',source:'Test',time:m.stamp}]}
+ const cardText=priceCards(x,data)
+ assert.ok(cardText.includes('29,00')&&cardText.includes('MMOPIXEL rechnerisch günstiger')&&!cardText.includes('<test>'))
+ assert.ok(!priceCards(x,{...data,offline:true}).includes('günstiger'))
+ data.rows[0].state='ausverkauft'
+ assert.ok(!priceCards(x,data).includes('günstiger'))
+ m.rate=oldRate;m.stamp=oldStamp
+ }
  if(!round){
    assert.ok($('tour').innerHTML.includes('Willkommen'))
    for(let j=1;j<10;j++){tour(j);assert.ok($('tour').innerHTML.includes((j+1)+' / 10'));await new Promise(r=>setTimeout(r,25))}

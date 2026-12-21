@@ -57,11 +57,17 @@ def fetch(url,raw=False):
         b=res.read(16000000)
         return b.decode() if raw else json.loads(b)
 def wiki():
-    names=set()
+    rows=[]
     for i in range(1,51):
-        d=fetch(f'https://api.star-citizen.wiki/api/vehicles?page%5Bnumber%5D={i}&page%5Bsize%5D=200')
-        names.update(x['name'] for x in d['data'] if x.get('name'))
-        if not d['links'].get('next') and names:return sorted(names)
+        d=fetch(f'https://api.star-citizen.wiki/api/vehicles?page%5Bnumber%5D={i}&page%5Bsize%5D=20')
+        rows.extend(d['data'])
+        if not d['links'].get('next'):
+            if d.get('meta',{}).get('total',len(rows))!=len(rows):break
+            specs=browse.wiki_specs(rows)
+            names=sorted({x['name'] for x in rows if x.get('name')})
+            if not specs or not names:break
+            with db() as c:put(c,'wiki41',dict(at=int(time.time()*1000),values=specs))
+            return names
     raise ValueError('Wiki unvollständig')
 session_id=secrets.token_hex(12)
 def pause_state():
@@ -70,8 +76,35 @@ def pause_state():
     return d!=0,d,until
 
 def rates():
-    s=fetch('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml',True)
-    return [float(re.search(r"""USD['"]\s+rate=['"]([0-9.]+)""",s)[1]),re.search(r"""time=['"]([0-9-]+)""",s)[1]]
+    return market.euro_rate(fetch)
+
+def merchant(name):
+    url=get('marketLinks',{}).get(name) or defaults.get(name)
+    if not url:
+        matches=[x['name'] for x in get('ships') if market.slug(x['name'])==market.slug(name)]
+        if matches!=[name]:raise ValueError('Keine eindeutige Produktseite')
+        url=market.product_url(name)
+    with market_lock:
+        history=get('quotes',{})
+        logs=history.get(name,[])
+        key='mm41:'+name
+        now=int(time.time()*1000)
+        cache=get(key,{})
+        if cache.get('url')==url and 0<=now-cache['checked']<(120000 if cache['offline'] else 900000):
+            return cache
+        try:
+            rows=market.quotes(name,url,market.read(url))
+        except (ValueError,OSError) as exc:
+            rows=cache.get('rows',[]) if cache.get('url')==url else []
+            result=dict(checked=now,url=url,offline=True,rows=rows)
+        else:
+            result=dict(checked=now,url=url,offline=False,rows=rows)
+            history[name]=(logs+rows)[-180:]
+        with db() as c:
+            put(c,key,result)
+            if not result['offline']:put(c,'quotes',history)
+        return result
+
 def refresh(daily=False):
     global status,revision
     if not syncing.acquire(False):return
@@ -95,7 +128,7 @@ def refresh(daily=False):
                     index_offers(c,d['checkedAt'],offers)
                     c.execute('delete from wb where t<?',(d['checkedAt']-86400000*180,))
                     c.execute('delete from log where t<?',(d['checkedAt']-86400000*180,))
-                status='Shop abgerufen'
+                status='Shop abgerufen · Open Hangar'
                 revision+=1
                 after=plan(state).get('best') if state['targets'] else None
                 if after and 0<=time.time()-d['checkedAt']/1000<3600 and len({x['index'] for x in after['path']})==len(state['targets']) and (not before or after['cash']<before['cash']):
@@ -140,7 +173,9 @@ def options():
 def installed():
     return tray and not os.getenv('CCU_HOME') and ROOT==install_path(HOME) and (ROOT/'manifest.json').is_file()
 def status_update():
-    return dict(prefs=options(),checked=get('checked3',0),info=get('info3'),progress=progress,
+    try:last=json.loads((HOME/'last-update.json').read_text('utf8'))
+    except (ValueError,OSError):last=None
+    return dict(lastUpdate=last,prefs=options(),checked=get('checked3',0),info=get('info3'),progress=progress,
                 trusted=bool(delivery.TRUSTED_REPO),installed=installed(),failure=failure,
                 available=bool((options()['beta'] or not pending or '-beta.' not in pending['tag']) and pending and pending.get('download') and installed()))
 def stage_update(info):
@@ -217,7 +252,8 @@ def updates():
             if repo and options()['autoCheck']:check_release(repo)
         except Exception as exc:
             failure=str(exc)
-            (HOME/'updates.log').write_text(traceback.format_exc(),encoding='utf8')
+            with (HOME/'updates.log').open('a',encoding='utf8') as log:
+                traceback.print_exc(file=log)
         time.sleep(3600)
 
 
@@ -365,8 +401,14 @@ class Handler(BaseHTTPRequestHandler):
                     else:result=dict(marks=marks,extra=a.get('stamp'),rows=browse.products(get('ships'),get('names'),get('data')['items'],a.get('rows',[]),model()['pics']))
                     if 'rows' in result:
                         links={**defaults,**get('marketLinks',{})}
+                        comparison=get('wiki41',{})
                         for row in result['rows']:
+                            data=comparison.get('values',{}).get(row['name'])
+                            if data and row['group'] in ('Bodenfahrzeuge','Raumschiffe','Weitere Varianten'):
+                                row.update(wikiStats=data,wikiAt=comparison['at'])
                             if row['name'] in links:row['market']=links[row['name']]
+                            elif row.get('slug') and row['group'] in ('Raumschiffe','Bodenfahrzeuge'):
+                                row['lookup']=True
             elif action=='visible':
                 with lock:
                     current=get('state',dict(DEFAULT,items=[]))
@@ -405,20 +447,12 @@ class Handler(BaseHTTPRequestHandler):
                 if tray and re.fullmatch('ready-[0-9a-f]{32}',marker) and get('ships') and get('data'):
                     with db() as c:
                         if c.execute('pragma quick_check').fetchall()!=[('ok',)]:raise ValueError('Datenbankfehler')
-                    (HOME/marker).write_text(delivery.VERSION)
+                    tmp=HOME/(marker+'.tmp')
+                    tmp.write_text(delivery.VERSION,encoding='ascii')
+                    tmp.replace(HOME/marker)
+                    os.environ.pop('CLIN_HEALTH',None)
                 result=True
-            elif action=='market':
-                url=get('marketLinks',{}).get(s) or defaults.get(s)
-                if not url:raise ValueError('Keine eindeutige Produktseite')
-                with market_lock:
-                    hist=get('quotes',{})
-                    logs=hist.setdefault(s,[])
-                    if not logs or time.time()*1000-logs[-1]['time']>3600000:
-                        row=market.quote(s,url,market.read(url))
-                        hist[s]=logs=(logs+[row])[-180:]
-                        with db() as c:put(c,'quotes',hist)
-                    result=logs
-
+            elif action=='market':result=merchant(s)
             elif action=='fx':
                 result=rates()
                 if not 0<result[0]<100:raise ValueError('Kurs ungültig')
@@ -451,6 +485,7 @@ class Handler(BaseHTTPRequestHandler):
             elif action=='refresh':
                 threading.Thread(target=refresh,args=(True,),daemon=True).start()
                 result=True
+            elif action=='probe' and '--probe' in sys.argv:result=plan(validate(s))
             elif action=='strategies':result=strategies(validate(s))
             elif action=='history':result=history(s)
             elif action=='auto':result=autostart(bool(s))

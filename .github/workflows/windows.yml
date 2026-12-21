@@ -81,6 +81,25 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           mkdir dist
           Copy-Item ../CCU_Fleet_Planner_*_Win64.zip*,manifest.json,CHANGELOG.md dist/
+      - name: Beta 4 profile and rollback on Windows
+        if: github.repository == 'Shallie-ctrl/CCU-Fleet-Planner' && github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $old = 'CCU_Fleet_Planner_0.5.0-beta.4_Win64.zip'
+          $asset = gh api repos/Shallie-ctrl/CCU-Fleet-Planner/releases/tags/v0.5.0-beta.4 | ConvertFrom-Json
+          if ($LASTEXITCODE -or $asset.draft) { throw 'Beta 4 fehlt' }
+          $digest = ($asset.assets | Where-Object name -eq $old).digest
+          gh release download v0.5.0-beta.4 -R Shallie-ctrl/CCU-Fleet-Planner -p $old -D $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw 'Download fehlgeschlagen' }
+          $path = Join-Path $env:RUNNER_TEMP $old
+          if ($digest -ne ('sha256:' + (Get-FileHash $path -Algorithm SHA256).Hash)) { throw 'Beta 4 SHA-256' }
+          Remove-Item Env:GH_TOKEN
+          $version = (Get-Content VERSION -Raw).Trim()
+          python check_upgrade.py "$path" "dist/CCU_Fleet_Planner_${version}_Win64.zip"
+          if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v6
         with:
           name: Win64

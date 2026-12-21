@@ -45,7 +45,8 @@ def probe(folder,home,python=None):
             m=post('get',{})
             if not m['names'] or not isinstance(post('routes',{'op':'list'}),list):
                 raise RuntimeError('Katalog oder Datenbank nicht bereit')
-            result=post('plan',dict(m['state'],targets=[],items=[]))
+            result=post('probe',dict(m['state'],targets=[],items=[]))
+            if post('get',{})['state']!=m['state']:raise RuntimeError('Test hat Bestand verändert')
             if 'best' not in result:raise RuntimeError('Planung fehlgeschlagen')
             proc.stdin.write('stop\n')
             proc.stdin.flush()

@@ -1,5 +1,8 @@
 from playwright.sync_api import sync_playwright
 import subprocess,sys,tempfile,os
+for stream in (sys.stdout, sys.stderr):
+ if hasattr(stream, "reconfigure"):
+  stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),ignore_default_args=['--hide-scrollbars'])
  for i in range(2):

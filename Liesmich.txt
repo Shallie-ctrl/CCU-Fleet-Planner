@@ -1,0 +1,42 @@
+CCU Fleet Planner by CLIN | Windows x64
+Installation und GitHub-Updates siehe README.md.
+Katalog, Preisvergleich und Hilfe sind über die linke Seitenleiste erreichbar.
+Die Einführung lässt sich über Hilfe neu starten. Öffne Preisverlauf und klicke
+bei mehreren Schiffen auf Verlauf. Ein weiterer Klick schließt die jeweilige Zeile.
+Über Daten aktualisieren werden die Feeds und der MMOPIXEL-Index angefragt.
+Ein Shoplink allein bestätigt keine Verfügbarkeit. Drittanbieterpreise können
+andere Gebühren und Versicherungen enthalten. Beim Händler nachprüfen.
+Für Google die Browserlinks unter Hangar verwenden. Das Browserprofil bleibt separat.
+Optional in Edge oder Chrome unter Erweiterungen den entpackten Unterordner
+HangarImport laden. Die Kopplung mit dem lokalen Planer ist freiwillig.
+
+VORAUSSETZUNGEN
+Für den ersten Start werden Internet, Windows PowerShell 5.1 und Microsoft
+Edge WebView2 Runtime x64 benötigt. Der Desktop-Host lädt Microsoft.Web.WebView2
+1.0.2903.40 von api.nuget.org, entpackt drei DLLs ins Profil und prüft
+Microsoft-Signaturen. Kein Browserstart als Ersatz. Bei Fehlern im Tray
+beenden und desktop.log im Testprofil prüfen. Kein Windows-Lauftest erfolgt.
+
+Katalog → Galaxy → Daten, Ausstattung, Module, Paints, Pakete, RSI-Angebote
+und MMOPIXEL. Merken ist unabhängig von Wunschflotte und Preisoptimierung.
+Die Merkliste liegt in der SQLite-Datenbank, nicht im Plan-JSON.
+3D öffnet die Galaxy-Seite bei RSI im integrierten Fenster. Verfügbarkeit
+des Viewers und Shopangebote sind nicht live bestätigt. MMOPIXEL-Preise nur bei eindeutig auslesbarem Einzelangebot. Zusatzkatalog unvollständig, weitere Daten abhängig vom Feed.
+Auxilia und MFC sind Vormerkungen ohne Aussage zur Kaufbarkeit.
+
+Hangar → Mit RSI verbinden → direkt bei RSI anmelden, Details aufklappen,
+„Diese Seite prüfen“ und Auswahl übernehmen. Bei mehreren Seiten wiederholen.
+Für Buybacks die eigene Schaltfläche nutzen. Kein automatischer Vollabgleich.
+Die Erkennung nutzt den sichtbaren Seiteninhalt. Vor allem bei Paketen,
+CCUs, gleichnamigen Einträgen und LTI sorgfältig prüfen. Die RSI-WebView
+hat ein getrenntes Profil. „Sitzung trennen“ löscht die dortigen Cookies.
+Der bisherige manuelle Weg bleibt verfügbar.
+
+ERSTER TEST
+ZIP in einen neuen Ordner entpacken. Jede ältere Version im Tray beenden.
+Beta-Test.cmd startet mit separatem Profil in %USERPROFILE%\.ccu-fleet-beta.
+Falls die alte Oberfläche erscheint, den alten Planer vollständig beenden.
+Im Testprofil den Hangar nicht koppeln. Die Erweiterung in 0.4 bleibt unverändert.
+Wunschflotte → Galaxy ausprobieren → Speichern & teilen → Als neue Kette speichern.
+Unter Meine Ketten Code oder Datei importieren. Alternative berechnen verändert
+die Originalkette nicht. Unter Meldungen die Warbond-Vorschau testen.

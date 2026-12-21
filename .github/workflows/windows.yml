@@ -1,0 +1,90 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: meta
+        run: |
+          python deploy.py --audit
+          if ($LASTEXITCODE) { exit 1 }
+          "tag=v$((Get-Content VERSION -Raw).Trim())" >> $env:GITHUB_OUTPUT
+      - name: Windows launcher
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
+          rc launcher.rc || exit /b 1
+          cl /utf-8 /O2 /MT launcher.c launcher.res user32.lib shell32.lib /Fe:FleetPlanner.exe /link /SUBSYSTEM:WINDOWS || exit /b 1
+      - name: Backend and UI
+        run: |
+          python -m unittest
+          if ($LASTEXITCODE) { exit 1 }
+          node test_ui.cjs
+          if ($LASTEXITCODE) { exit 1 }
+          python -m pip install playwright
+          if ($LASTEXITCODE) { exit 1 }
+          python -m playwright install chromium
+          if ($LASTEXITCODE) { exit 1 }
+          python check_catalog_ui.py
+      - name: Package and run embedded backend
+        run: |
+          python build_manifest.py
+          if ($LASTEXITCODE) { exit 1 }
+          python pack_release.py
+          if ($LASTEXITCODE) { exit 1 }
+          python check_install.py
+          if ($LASTEXITCODE) { exit 1 }
+          mkdir dist
+          Copy-Item ../CCU_Fleet_Planner_*_Win64.zip*,manifest.json,CHANGELOG.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Win64
+          path: dist/
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.repository == 'Shallie-ctrl/CCU-Fleet-Planner' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Win64
+      - name: Verify and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          zip="CCU_Fleet_Planner_${TAG#v}_Win64.zip"
+          sha256sum -c "$zip.sha256"
+          extra=()
+          if [[ "$TAG" == *-beta.* ]]; then extra+=(--prerelease); fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --draft "${extra[@]}" --title "CCU Fleet Planner $TAG" --notes-file CHANGELOG.md "$zip" "$zip.sha256" manifest.json
+          gh api "repos/$GH_REPO/releases" | jq -r --arg tag "$TAG" '.[] | select(.tag_name==$tag) | .assets[] | [.name,.digest] | @tsv' > hashes
+          for file in "$zip" "$zip.sha256" manifest.json; do
+            grep -Fx "$file"$'\t'"sha256:$(sha256sum "$file" | cut -d' ' -f1)" hashes
+          done
+          gh release edit "$TAG" --draft=false
+          gh release view "$TAG" --json url,isDraft,assets

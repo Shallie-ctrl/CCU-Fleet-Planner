@@ -1,0 +1,49 @@
+#define UNICODE
+#include <windows.h>
+#include <shellapi.h>
+#include <wchar.h>
+static NOTIFYICONDATAW ni;
+static PROCESS_INFORMATION pi;
+static HANDLE show,stop,alert;
+static void tip(HWND w){
+ ni.cbSize=sizeof ni; ni.hWnd=w;ni.uID=1;ni.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;
+ ni.uCallbackMessage=WM_APP+1;ni.hIcon=LoadIconW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(1));
+ wcscpy(ni.szTip,L"CCU Fleet Planner by CLIN");Shell_NotifyIconW(NIM_ADD,&ni);
+}
+static LRESULT CALLBACK proc(HWND w,UINT m,WPARAM a,LPARAM b){
+ if(m==WM_APP+1){
+  if(b==WM_LBUTTONUP||b==NIN_BALLOONUSERCLICK)SetEvent(show);
+  if(b==WM_RBUTTONUP){
+   POINT p; GetCursorPos(&p);HMENU menu=CreatePopupMenu();
+   AppendMenuW(menu,0,1,L"Planer öffnen");AppendMenuW(menu,0,2,L"Beenden");
+   SetForegroundWindow(w);int cmd=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,w,NULL);DestroyMenu(menu);
+   if(cmd)SetEvent(cmd==1?show:stop);
+  }return 0;
+ }
+ if(m==WM_TIMER){
+  if(WaitForSingleObject(pi.hProcess,0)==WAIT_OBJECT_0){
+   DWORD code;GetExitCodeProcess(pi.hProcess,&code);
+   if(code)MessageBoxW(w,L"Startfehler. Bitte Diagnose.cmd im entpackten Ordner ausführen.",L"Fleet Planner",MB_OK);
+   DestroyWindow(w);
+  }else if(WaitForSingleObject(alert,0)==WAIT_OBJECT_0){
+   ni.uFlags=NIF_INFO;wcscpy(ni.szInfoTitle,L"CCU Fleet Planner");
+   wcscpy(ni.szInfo,L"Deine Flotte ist jetzt günstiger planbar. Angebote im RSI-Shop prüfen.");ni.dwInfoFlags=NIIF_INFO;
+   Shell_NotifyIconW(NIM_MODIFY,&ni);
+  }return 0;
+ }
+ if(m==WM_DESTROY){Shell_NotifyIconW(NIM_DELETE,&ni);PostQuitMessage(0);return 0;}
+ return DefWindowProcW(w,m,a,b);
+}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE prev,LPSTR args,int n){
+ show=CreateEventW(NULL,FALSE,FALSE,L"Local\\CCU02Open");
+ if(GetLastError()==ERROR_ALREADY_EXISTS){SetEvent(show);return 0;}
+ stop=CreateEventW(NULL,FALSE,FALSE,L"Local\\CCU02Exit");alert=CreateEventW(NULL,FALSE,FALSE,L"Local\\CCU02Alert");
+ WCHAR dir[32768];GetModuleFileNameW(NULL,dir,32768);*wcsrchr(dir,L'\\')=0;SetCurrentDirectoryW(dir);
+ STARTUPINFOW si={0};si.cb=sizeof si;
+ WCHAR cmd[]=L"runtime\\pythonw.exe planner.py --tray";
+ if(!CreateProcessW(L"runtime\\pythonw.exe",cmd,NULL,NULL,FALSE,0,NULL,dir,&si,&pi)){
+ MessageBoxW(NULL,L"ZIP vollständig entpacken. runtime fehlt.",L"CCU Fleet Planner",MB_OK);return 1;}
+ WNDCLASSW c={0}; c.lpfnWndProc=proc;c.hInstance=h;c.lpszClassName=L"CCU02";RegisterClassW(&c);
+ HWND w=CreateWindowW(c.lpszClassName,L"Fleet",0,0,0,0,0,NULL,NULL,h,NULL);
+ tip(w);SetTimer(w,1,650,NULL);MSG msg;while(GetMessageW(&msg,NULL,0,0)>0)DispatchMessageW(&msg);return 0;
+}

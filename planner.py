@@ -446,11 +446,14 @@ def listen():
 if __name__=='__main__':
     try:
         init()
-        try:
-            server=ThreadingHTTPServer(('127.0.0.1',47861),Handler)
-            bridge=True
-        except OSError:
+        if '--test' in sys.argv:
             server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+        else:
+            try:
+                server=ThreadingHTTPServer(('127.0.0.1',47861),Handler)
+                bridge=True
+            except OSError:
+                server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
         host='127.0.0.1:'+str(server.server_port)
         address='http://'+host+'/'+token+'/'
         if tray:

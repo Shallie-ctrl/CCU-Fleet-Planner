@@ -35,11 +35,12 @@ def probe(folder,home,python=None):
             url=q.get(timeout=20)
             if not re.fullmatch(r'http://127\.0\.0\.1:\d+/[\w-]+/',url):
                 raise RuntimeError('Kein Bereitschaftssignal')
+            opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
             def post(action,data):
                 req=urllib.request.Request(url+action,json.dumps(data).encode(),{'Origin':url.rsplit('/',2)[0]})
-                with urllib.request.urlopen(req,timeout=15) as f:
+                with opener.open(req,timeout=15) as f:
                     return json.load(f)
-            with urllib.request.urlopen(url,timeout=5) as f:
+            with opener.open(url,timeout=5) as f:
                 if b'Meine Ketten' not in f.read():raise RuntimeError('Oberfläche fehlt')
             m=post('get',{})
             if not m['names'] or not isinstance(post('routes',{'op':'list'}),list):

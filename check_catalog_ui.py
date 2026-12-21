@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
    page.set_default_timeout(4000)
    page.add_init_script('window.chrome.webview={addEventListener:(k,fn)=>window.receive=fn}')
    page.goto(url)
-   page.wait_for_function('!!m && !!latestPlan')
+   page.wait_for_function('() => !!m && !!latestPlan')
    if not i:
     page.get_by_text('Überspringen',exact=True).click()
     page.locator('#tabs [data-page="3"]').click()
@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
      assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),w
     page.evaluate("""receive({data:[{syncId:'1'.repeat(64),src:'',dst:'Galaxy',wb:false,kind:'Hangar',cents:0,insurance:'LTI',lti:true,melt:null,notes:'Test'}]})""")
     page.get_by_text('Auswahl übernehmen').click()
-    page.wait_for_function("s.items.length===1")
+    page.wait_for_function("() => s.items.length===1")
    else:
     page.locator('#groups').get_by_text('Gemerkt').click()
     assert page.locator('#productGrid .product').count()==1

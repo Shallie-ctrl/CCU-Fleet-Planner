@@ -74,7 +74,14 @@ def deploy(test):
         require(not run('git','diff','--name-only'),'Offene Änderungen vor Update-Test')
         v=TEST
     if local:
-        require(version(v)>version(run('git','show','HEAD:VERSION')),'Für ein neues Release VERSION erhöhen')
+        previous=run('git','show','HEAD:VERSION')
+        require(version(v)>=version(previous),'Versionsnummer darf nicht sinken')
+        if v==previous:
+            require(not run('git','ls-remote','--tags','origin','refs/tags/v'+v),'Version bereits veröffentlicht; VERSION erhöhen')
+            if not run('git','diff','--name-only','HEAD','--',*names) and set(run('git','ls-files').splitlines())==set(names):
+                if input('Ausstehende Veröffentlichung fortsetzen? [J/N] ').strip().lower()=='j':
+                    return publish(local,v)
+                return
     require(not run('git','ls-remote','--tags','origin','refs/tags/v'+v),'Tag bereits vorhanden')
     if input('Oeffentlich auf '+REPO+' v'+v+' veroeffentlichen? [J/N] ').strip().lower()!='j':
         return
@@ -92,7 +99,12 @@ def publish(sha,v):
     run('git','push','-u','origin','main')
     print(URL+'/actions',flush=True)
     for i in range(60):
-        ids=run('gh','run','list','-R',REPO,'--commit',sha,'--event','push','--workflow','windows.yml','--json','databaseId','--jq','.[0].databaseId // empty')
+        try:
+            ids=run('gh','run','list','-R',REPO,'--commit',sha,'--event','push','--json','databaseId,workflowName','--jq','[.[] | select(.workflowName == "Windows")][0].databaseId // empty')
+        except RuntimeError as exc:
+            print('Workflow-Abfrage vorübergehend fehlgeschlagen:',exc,flush=True)
+            ids=''
+        print('Warte auf GitHub Actions (%d/60)'%(i+1),flush=True)
         if ids:
             subprocess.run(['gh','run','watch',ids,'-R',REPO,'--exit-status','--interval','10'],check=True)
             print('Geprüft:',check_release(v))

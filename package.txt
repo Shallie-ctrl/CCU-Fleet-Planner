@@ -72,3 +72,4 @@ setup.ps1
 uninstall.ps1
 DATENPRUEFUNG.md
 connector.py
+diagnose.py

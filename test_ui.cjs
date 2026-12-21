@@ -13,6 +13,11 @@ async function session(round){
  await eval('(async()=>{'+js+`
  await load()
  await boot()
+ assert.equal(category({syncId:'id',kind:'Hangar',dst:'Luminalia Gift 2956'}),'Prüfen')
+ assert.equal(category({syncId:'id',kind:'Hangar',dst:'Galaxy'}),'Schiff')
+ assert.equal(category({kind:'Hangar',dst:'Eigenes Modell'}),'Schiff')
+ const html44=releaseNotes({tag:'v44',notes:['## Neu','- <script>','## Alt','Eintrag'].join(String.fromCharCode(10)),url:'https://github.com/'})
+ assert.ok(html44.includes('<details>')&&html44.includes('&#60;script&#62;')&&!html44.includes('<script>'))
  if(!round){
    $('edit').hidden=true
    await fleet()

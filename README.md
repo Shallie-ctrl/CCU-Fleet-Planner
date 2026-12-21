@@ -1,6 +1,28 @@
 # CCU Fleet Planner by CLIN
 
-0.5.0-beta.4.3 · 21.12.2026 · Vorabversion für den Update-Test
+0.5.0-beta.4.4 · 21.12.2026 · Vorabversion für den Update-Test
+
+## 0.5.0-beta.4.4 · Windows-Update und Diagnose
+
+- Bei blockiertem Installationsordner wartet der Updater je Ordnerwechsel bis zu 30 Sekunden. Auch ein Abbruch vor dem ersten Umbenennen sperrt automatische Wiederholungen dieser Version. Nach Freigabe ist ein manueller Versuch möglich.
+- Ein Fehlerfenster nennt den Grund. Das Updateprotokoll lässt sich in den Einstellungen öffnen. Diagnose.cmd zeigt Paketstatus und letzte Meldungen ohne zweiten Webserver.
+- Neue fehlgeschlagene Versuche räumen ihre eigene ungenutzte Bereitstellung auf. Vorhandene Sicherungen und fremde Ordner bleiben unangetastet.
+- Versionshinweise sind gegliedert. Für laufende Downloads gibt es einen Fortschrittsbalken.
+- Unbekannte Hangarimporte erscheinen unter „Prüfen“. Sie bleiben erhalten und zählen nicht als Schiffe. Bei fehlenden XML-Kursen versucht der Planer zusätzlich den CSV-Dienst der EZB.
+
+### Direkt von Beta 4.2 auf 4.4
+
+Die bisherige Version startet den Updatehelfer aus dem geprüften neuen Paket. Die Wartezeit und die Fehlersperre gelten deshalb schon beim direkten Wechsel. Die neue Prozess-ID wird erst bei späteren Updates von einer installierten 4.4 übergeben. Beim ersten Wechsel dient wie bisher das gemeinsame Windows-Ereignis als Startschutz.
+
+Vor dem Test die alte Diagnosekonsole und Konsolen mit Arbeitsordner in der Installation schließen. Im installierten Planer die Datenbank sichern und den Beta-Kanal aktiv lassen. Wenn die automatische Installation deaktiviert wurde, nach dem Release unter Einstellungen die Suche starten, das Ziel 0.5.0-beta.4.4 prüfen und „Update installieren“ wählen. Vor dem automatischen Test die automatische Installation wieder einschalten. Eine manuelle Suche allein löst keinen zeitgesteuerten Wechsel aus. UPDATE-TEST.cmd ist für eine separate Folgeversion reserviert.
+
+Nach dem Neustart Version und Installationspfad, Galaxy mit persönlichem Preis, Wunschflotte, Ketten und geschützte Einträge vergleichen. Wenn ein anderes Programm den Ordner dauerhaft hält, bleibt der Wechsel blockiert. Der Helfer beendet keine fremden Prozesse. Schließe das betreffende Programm und wähle die Installation manuell. Bei einem offenen Wiederherstellungsjournal keine Ordner umbenennen oder löschen. Das lokale Protokoll liegt unter %USERPROFILE%\.ccu-fleet\updates.log. Es kann persönliche Pfade enthalten.
+
+### Entwicklungsstand
+
+Die Änderungen betreffen apply_release.py und updater.py (Wartezeit, Sperrvermerk, Protokoll, sichere Rückkehr), launcher.c, planner.py, notifications.py und desktop.py (Arbeitsverzeichnisse und Beenden), Diagnose.cmd und diagnose.py (lokaler Bericht), delivery.py und ui.html (Meldungen, Versionshinweise und Importprüfung), market.py (Ersatzabruf), Tests, Paketlisten, Versionsangabe, Dokumentation und Deployment. Keine Änderung des SQLite-Schemas. Die Profilprüfung umfasst jetzt auch die Connector-Vorschau. Der automatische Aufräumschritt ist auf das in diesem Lauf neu angelegte, noch nicht aktivierte CCU-stage-Verzeichnis beschränkt. Ältere CCU-stage-Ordner, CCU-previous und Sicherungen bleiben erhalten.
+
+Die Tests in test_update44.py verwenden isolierte Profile und simulierte Freigabefehler. Unter Windows kommt eine echte Verzeichnissperre per CreateFileW hinzu. GitHub Actions prüft das veröffentlichte 4.2-Paket gegen den Neubau. Erforderlich bleiben der echte Windows-Neustart mit Tray und WebView, ein gegebenenfalls dauerhaft sperrender Fremdprozess sowie der Live-Abruf des EZB-Kurses. Die Importprüfung ist ein Katalogabgleich. Sie löst keine unbekannten Pakete automatisch auf. Die laufende Installation schreibt Phasen ins Protokoll, der Prozentbalken gilt für den Download.
 
 ## 0.5.0-beta.4.3 · CLIN Fleet Connector (Testversion)
 
@@ -40,7 +62,7 @@ Grundlage ist das GitHub-Quellpaket der Beta 4.1. Ein direkter Abgleich mit dem 
 ## Veröffentlichung
 
 1. Im bestehenden GitHub-Ordner auf main mit git status prüfen, ob lokale Änderungen vorliegen. Diese vorher sichern. Den Inhalt des Quellarchivs einschließlich .github direkt im Projektordner einspielen. Der Ordner .git bleibt bestehen.
-2. DEPLOY.cmd starten. Vor J die Version 0.5.0-beta.4.3 und Shallie-ctrl/CCU-Fleet-Planner kontrollieren. GitHub Actions baut den Launcher neu, testet und veröffentlicht nach Erfolg das Win64-Paket, Manifest und SHA-256 als Vorabrelease. UPDATE-TEST.cmd ist für eine spätere separate 4.4 vorgesehen.
+2. DEPLOY.cmd starten. Vor J die Version 0.5.0-beta.4.4 und Shallie-ctrl/CCU-Fleet-Planner kontrollieren. GitHub Actions baut den Launcher neu, testet und veröffentlicht nach Erfolg das Win64-Paket, Manifest und SHA-256 als Vorabrelease. UPDATE-TEST.cmd ist für eine spätere separate 4.5 vorgesehen.
 3. Die installierte Beta 4, 4.1 oder 4.2 in ihrem gewählten Ordner belassen. Vorher eine Sicherung anlegen. Galaxy, Wunschziele, Einstellungen und eine gespeicherte Kette für den Vergleich notieren. Automatische Suche, Download, Installation sowie Beta-Kanal aktivieren, Gaming-Modus ausschalten, aus der Shopansicht zurückkehren.
 4. Zum Test den Planer geöffnet lassen. Die alte Beta 4 prüft beim Start und stündlich. Eine manuelle Suche allein startet dort keine zeitgesteuerte Installation. Nach automatischem Download sind zwei Minuten Verzögerung vorgesehen. Die Installation kann bei laufendem Datenabgleich oder einer Verschiebung warten.
 5. Meldung, Download, Neustart und Version prüfen. In den Einstellungen den letzten Neustart und Pfad sowie Hangar, Wunschflotte, Ketten und Händlerprofile kontrollieren. Das Ergebnis getrennt von den automatischen Tests festhalten. Bei Problemen updates.log und update-journal.json im Profil aufbewahren. Vorversion und Sicherungen behalten.

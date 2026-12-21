@@ -99,3 +99,5 @@ check_upgrade.py
 connector.py
 test_connector.py
 test_scan.cjs
+diagnose.py
+test_update44.py

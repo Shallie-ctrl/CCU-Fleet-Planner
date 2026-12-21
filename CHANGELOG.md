@@ -1,3 +1,11 @@
+## 0.5.0-beta.4.4 · Windows-Update und Diagnose
+
+- Bei blockiertem Installationsordner wartet der Updater je Ordnerwechsel bis zu 30 Sekunden. Auch ein Abbruch vor dem ersten Umbenennen sperrt automatische Wiederholungen dieser Version. Nach Freigabe ist ein manueller Versuch möglich.
+- Ein Fehlerfenster nennt den Grund. Das Updateprotokoll lässt sich in den Einstellungen öffnen. Diagnose.cmd zeigt Paketstatus und letzte Meldungen ohne zweiten Webserver.
+- Neue fehlgeschlagene Versuche räumen ihre eigene ungenutzte Bereitstellung auf. Vorhandene Sicherungen und fremde Ordner bleiben unangetastet.
+- Versionshinweise sind gegliedert. Für laufende Downloads gibt es einen Fortschrittsbalken.
+- Unbekannte Hangarimporte erscheinen unter „Prüfen“. Sie bleiben erhalten und zählen nicht als Schiffe. Bei fehlenden XML-Kursen versucht der Planer zusätzlich den CSV-Dienst der EZB.
+
 ## 0.5.0-beta.4.3 · CLIN Fleet Connector (Testversion)
 
 - „Mein Hangar“ öffnet den externen RSI-Hangar zur Anmeldung. Die Browser-Sitzung bleibt im Browser. Native Messaging überträgt freigegebene Einträge lokal an die installierte Windows-App. Die Anzeige unterscheidet Aktivierung, letzten Browserkontakt und Übernahme.

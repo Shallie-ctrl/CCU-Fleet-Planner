@@ -24,7 +24,7 @@ def discover(repo,fetch,beta=False):
     if not choices:return None
     _,tag,r=max(choices,key=lambda a:a[0])
     info=dict(tag=tag,url='https://github.com/'+repo+'/releases/tag/'+tag,
-              notes=' '.join((r.get('body') or '').split())[:3000])
+              notes=(r.get('body') or '').strip()[:25000])
     name='CCU_Fleet_Planner_'+tag.lstrip('v')+'_Win64.zip'
     for a in r.get('assets',[]):
         digest=a.get('digest') or ''

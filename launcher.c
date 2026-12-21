@@ -67,6 +67,11 @@ int WINAPI WinMain(HINSTANCE h,HINSTANCE prev,LPSTR args,int n){
  WCHAR cmd[]=L"runtime\\pythonw.exe planner.py --tray";
  if(!CreateProcessW(L"runtime\\pythonw.exe",cmd,NULL,NULL,FALSE,0,NULL,dir,&si,&pi)){
  MessageBoxW(NULL,L"ZIP vollständig entpacken. runtime fehlt.",L"CCU Fleet Planner",MB_OK);return 1;}
+ // The tray process must not retain the installation as its working directory.
+ WCHAR profile[32768];
+ DWORD plen=GetEnvironmentVariableW(L"USERPROFILE",profile,32768);
+ if(plen && plen<32768) SetCurrentDirectoryW(profile);
+ CloseHandle(pi.hThread);
  WNDCLASSW c={0}; c.lpfnWndProc=proc;c.hInstance=h;c.lpszClassName=L"CCU02";RegisterClassW(&c);
  HWND w=CreateWindowW(c.lpszClassName,L"Fleet",0,0,0,0,0,NULL,NULL,h,NULL);
  tip(w);SetTimer(w,1,650,NULL);MSG msg;while(GetMessageW(&msg,NULL,0,0)>0)DispatchMessageW(&msg);return 0;

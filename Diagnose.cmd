@@ -1,4 +1,6 @@
 @echo off
-cd /d "%~dp0"
-runtime\python.exe planner.py
+setlocal
+set "CCUROOT=%~dp0"
+cd /d "%USERPROFILE%"
+"%CCUROOT%runtime\python.exe" -B -X utf8 "%CCUROOT%diagnose.py"
 pause

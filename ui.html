@@ -96,7 +96,7 @@ body.folded{--side:64px}.folded #tabs span{display:none}
 <p class=row><label>Verwendung<br><select id=policy></select></label><label class=grow>Notiz / angewendete Upgrades<br><input style="width:100%" maxlength=500 id=notes placeholder="Optional · z. B. Aurora → Nomad → Galaxy"></label></p>
 <p class=muted>„Behalten“ schützt das Schiff. „Ziel erreicht“ zählt es nur für exakt dieses Ziel. „Einschmelzen prüfen“ ist ein Merkposten ohne Guthabengutschrift. Eine Buyback-Rechnung setzt den vollen Rückkaufpreis als neues Geld an.</p>
 <div class=row><button class=primary>Speichern</button><button type=button onclick="$('edit').hidden=true">Abbrechen</button></div></form>
-<div class=row><select id=category onchange="renderStock()"><option>Alle</option><option>Schiff</option><option>CCU</option><option>Buyback</option><option>Angebot</option></select><input id=findShip class=grow oninput="renderStock()" placeholder="Hangar durchsuchen"><label><input id=pictures type=checkbox onchange="s.pictures=this.checked;draw()"> Bilder von Open Hangar laden</label></div>
+<div class=row><select id=category onchange="renderStock()"><option>Alle</option><option>Prüfen</option><option>Schiff</option><option>CCU</option><option>Buyback</option><option>Angebot</option></select><input id=findShip class=grow oninput="renderStock()" placeholder="Hangar durchsuchen"><label><input id=pictures type=checkbox onchange="s.pictures=this.checked;draw()"> Bilder von Open Hangar laden</label></div>
 <div id=stock></div>
 </section>
 <section hidden><h1 id=radarTitle>Warbond-Radar</h1><p class=muted>Ein CCU-Zielwert ist die Berechnungsbasis. Die geschätzten Upgrade-Kosten ergeben sich nach Abzug des Ausgangswerts. Zeitlich begrenzte und kontogebundene Angebote können fehlen.</p><div class=row><input id=q oninput="radar()" placeholder="Schiff suchen"><select id=filter onchange="radar()"><option>Warbond</option><option>LTI</option><option>Alle</option><option>CCU</option></select></div><div class=card id=radar></div></section>
@@ -111,7 +111,8 @@ body.folded{--side:64px}.folded #tabs span{display:none}
 <p><span id=installMode></span></p>
 <div class=row><input id=repo readonly class=grow aria-label="GitHub-Quelle"><button onclick="checkRelease()">Auf Updates prüfen</button>
 <button id=installUpdate disabled onclick="installNow()">Update installieren</button></div>
-<p id=releaseInfo></p><p id=lastCheck></p>
+<div id=releaseInfo></div><progress id=download44 max=100 hidden></progress>
+<button onclick="api('updateLog').then(ok=>{if(ok!==true)alert('Noch kein Updateprotokoll vorhanden.')})">Updateprotokoll öffnen</button><p id=lastCheck></p>
 <div id=updateOptions></div></div><div class=card><h2>Datenquellen</h2><div id=diagnosis></div></div><div class=card><h2>So rechnet der Planer</h2>Shoppreise sind USD netto pro Stück. Der Planer minimiert zuerst neues Geld und dann die Summe vor Guthaben. Warbond erfordert neues Geld und garantiert keine LTI. Jede Kette verbraucht eine eigene Basis. Nur freigegebene Schiffe und CCUs können verbraucht werden. <p>Der öffentliche Shop-Feed zeigt Upgrade-Ziele. Einzelne Kombinationen können von RSI gesperrt sein. Vergleiche vor dem Kauf Ausgangsschiff, Versicherung und Endpreis im Warenkorb. Es werden keine Käufe ausgelöst.</p></div></section>
 <section hidden><h1>Strategien &amp; RSI-Prüfung</h1><div id=strategy></div></section><section hidden>
 <h1>Meine Ketten</h1>
@@ -204,7 +205,14 @@ function canon(v){
 function addTarget(){let n=canon($('target').value);if(!n||s.targets.length+Number($('qty').value)>20)return alert('Bitte 1 bis 20 Ziele angeben');s.targets.push(...Array(+$('qty').value).fill(n));$('target').value='';$('qty').value=1;draw()}
 let editing=-1
 const labels={keep:'Behalten',upgrade:'Upgrade erlaubt',token:'LTI-Token',done:'Ziel erreicht',melt:'Einschmelzen prüfen',use:'Verwenden',quote:'Rückkauf vergleichen'}
-const category=x=>x.kind==='Hangar'?(x.src?'CCU':'Schiff'):x.kind
+function category(x){
+ if(x.kind!=='Hangar')return x.kind
+ if(x.syncId){
+  const names=m.names||[]
+  if(!names.includes(x.dst)||x.src&&!names.includes(x.src))return 'Prüfen'
+ }
+ return x.src?'CCU':'Schiff'
+}
 function types(){
  let k=$('kind').value
  $('fromlab').hidden=k==='Schiff';$('src').required=k==='CCU'
@@ -217,7 +225,7 @@ function hangarReference(){$('ref').textContent='Referenzwert '+usd(m.prices[can
 function editItem(i){
  editing=i;let x=s.items[i];$('edit').reset();$('edit').hidden=false
  $('formtitle').textContent=x?'Eintrag bearbeiten':'Neues Schiff oder Upgrade'
- if(x)$('kind').value=category(x)
+ if(x)$('kind').value=category(x)==='Prüfen'?(x.src?'CCU':'Schiff'):category(x)
  types()
  if(x){
  for(let f of ['src','dst','notes'])$(f).value=x[f]||''
@@ -231,6 +239,7 @@ function editItem(i){
 }
 function item(){
  let k=$('kind').value,old=s.items[editing],x={...old,kind:['CCU','Schiff'].includes(k)?'Hangar':k,src:k==='Schiff'?'':canon($('src').value),dst:canon($('dst').value),wb:$('iwb').checked,lti:$('ilti').checked,qty:+$('units').value,cents:$('currency').value==='USD'?amount('cost'):0,eur:$('currency').value==='EUR'?amount('cost')||null:null,known:amount('cost')>0,melt:$('meltlab').hidden||!$('melt').value?null:amount('melt'),insurance:$('ilti').checked?'LTI':$('ins').value.trim()||'Unbekannt',policy:$('policy').value,notes:$('notes').value.trim(),conflict:false}
+ if(category(x)==='Prüfen'&&x.policy!=='keep')return alert('Import zuerst einem bekannten Modell zuordnen.')
  if(!x.dst||x.src===x.dst||k==='CCU'&&!x.src)return alert('Ausgang und Ziel prüfen')
  if(x.policy==='token'&&!x.lti)return alert('Bitte LTI zuerst bestätigen.')
  if((k==='Angebot'||x.policy==='quote')&&!x.cents)return alert('Bitte einen positiven Preis eintragen.')
@@ -285,7 +294,9 @@ function renderStock(){
  $('pictures').checked=!!s.pictures
  $('hangStats').innerHTML=card('Schiffe und Fahrzeuge',sum(ships,()=>1))+card('Davon mit LTI',sum(ships,x=>+x.lti),'green')+card('Bekannte Referenzwerte',ships.some(x=>m.prices[x.dst]==null)?'Unvollständig':usd(sum(ships,x=>m.prices[x.dst])))+card('Ungenutzte CCUs',sum(s.items,x=>+(category(x)==='CCU')))
  const vehicles=new Set(archive.filter(x=>x.group==='Bodenfahrzeuge').map(x=>x.name))
- const own=s.items.filter(x=>x.kind==='Hangar')
+ const own=s.items.filter(x=>x.kind==='Hangar'&&category(x)!=='Prüfen')
+ const review=s.items.filter(x=>category(x)==='Prüfen')
+ if(review.length)$('hangStats').innerHTML+=card('Import prüfen · nicht gezählt',review.length)
  const unknown=sum(own,x=>+(!x.eur&&(!x.cents||x.known===false)))
  const paidEUR=sum(own,x=>x.eur||0),paidUSD=sum(own,x=>x.eur||!x.cents||x.known===false?0:x.cents)
  const totals=[paidEUR?(paidEUR/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'}):'',paidUSD?usd(paidUSD):''].filter(Boolean).join(' + ')
@@ -715,12 +726,29 @@ async function refreshFx(){
  let r=await api('fx');if(r.error)return $('fxOutput').textContent='Offline · letzter Kurs '+m.rate[1]
  m.rate=r;$('fxRate').value='';$('rate').textContent='EZB · 1 EUR ≈ '+r[0]+' USD · '+r[1];calculateFx();await draw();browseList();if(chosen>=0)productDetail(chosen,false)
 }
+function releaseNotes(info){
+ const groups=String(info.notes||'').trim().split(/^##\s+/m).filter(Boolean)
+ return '<strong>'+esc(info.tag)+'</strong>'+groups.map((g,i)=>{
+  const [title,...lines]=g.trim().split(/\r?\n/)
+  const body=lines.filter(x=>x.trim()).map(x=>'<p>'+esc(x.replace(/^- /,'• ')).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')+'</p>').join('')
+  return i?'<details><summary>'+esc(title)+'</summary>'+body+'</details>':'<h3>'+esc(title)+'</h3>'+body
+ }).join('')+'<a target="_blank" rel="noopener" href="'+esc(info.url)+'">Release öffnen ↗</a>'
+}
 async function updateDisplay(){
  const r=await api('updateStatus')
  if(!r.prefs)return
  $('installMode').textContent=r.installed?'Installierte Version · Automatische Installation nach 2 Minuten, sofern aktiviert.':'Portabler Start · Für automatische Installation bitte Installieren.cmd verwenden.'
- if(r.lastUpdate)$('installMode').textContent+=' · '+(r.lastUpdate.status==='ready'?'Neustart bestätigt':'Rückkehr zur Vorversion')+' · '+r.lastUpdate.previous+' → '+r.lastUpdate.version+' · '+date(r.lastUpdate.time)+' · '+r.lastUpdate.path
- if(r.info)$('releaseInfo').textContent=r.info.tag+' · '+r.info.notes
+ if(r.lastUpdate){
+  const u=r.lastUpdate
+  const label={ready:'Neustart bestätigt',rollback:'Vorversion wiederhergestellt',failed:'Update vor dem Wechsel abgebrochen',recovery:'Wiederherstellung prüfen'}
+  $('installMode').textContent+=' · '+(label[u.status]||'Status prüfen')+' · '+u.previous+' → '+u.version+' · '+date(u.time)+' · '+u.path+' '+(u.reason||'')
+ }
+ $('download44').hidden=r.progress==null
+ if(r.progress!=null)$('download44').value=r.progress
+ if(r.info&&$('releaseInfo').dataset.version!==r.info.tag){
+  $('releaseInfo').dataset.version=r.info.tag
+  $('releaseInfo').innerHTML=releaseNotes(r.info)
+ }
  $('lastCheck').textContent=(r.checked?'Letzte Prüfung '+date(r.checked):'Noch keine Prüfung')+' · '+(r.failure||r.info?.tag||(r.trusted?'Keine neue Version gemeldet':'Offizielle Quelle offen'))+(r.progress!=null?' · '+r.progress+' %':'')
  $('installUpdate').disabled=!r.available
  $('updateOptions').innerHTML=Object.entries({autoCheck:'Beim Start und stündlich prüfen',autoDownload:'Automatisch herunterladen',autoInstall:'Automatisch installieren',gaming:'Gaming-Modus · Installation pausieren',beta:'Beta-Versionen berücksichtigen'}).map(([k,t])=>'<p><label><input type=checkbox '+(r.prefs[k]?'checked':'')+' onchange="api(&quot;updateSetting&quot;,{key:&quot;'+k+'&quot;,value:this.checked})"> '+t+'</label></p>').join('')
@@ -730,10 +758,10 @@ async function updateDisplay(){
 async function deferDay(btn){await api('later');btn.textContent='Verschoben'}
 async function checkRelease(){
  const repo=$('repo').value.trim(),info=$('releaseInfo')
+ info.dataset.version=''
  info.textContent='Prüfe …'
  const r=await api('release',{repo});await updateDisplay()
- info.textContent=!repo?'Prüfung deaktiviert':!r?'Keine neuere passende Version gefunden':r.error||r.tag+' · '+r.notes+' '
- if(r?.url){let a=document.createElement('a');a.textContent='Release öffnen';a.href=r.url;a.target='_blank';a.rel='noopener';info.append(a)}
+ if(!r||r.error)info.textContent=r?.error||'Keine neuere passende Version gefunden'
 }
 async function alerts(v={}){
  const r=await api('alerts',v);if(r.error)return alert(r.error)

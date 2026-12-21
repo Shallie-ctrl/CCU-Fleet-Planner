@@ -198,7 +198,8 @@ def handoff(info):
         updater.verify(stage,info['tag'].lstrip('v'))
         with lock:
             chains.snapshot(DB,True)
-            subprocess.Popen([str(stage/'runtime/pythonw.exe'),'apply_release.py'],cwd=stage)
+            subprocess.Popen([str(stage/'runtime/pythonw.exe'),'apply_release.py'],cwd=stage,
+                             env=dict(os.environ,CLIN_PREVIOUS_PID=str(os.getpid())))
             threading.Thread(target=server.shutdown,daemon=True).start()
     except Exception:
         syncing.release()
@@ -232,7 +233,10 @@ def check_release(repo,manual=False):
                 put(c,'events',[event]+get('events',[])[:99])
                 put(c,'seenRelease',info['url'])
             if not pause_state()[0]:notifications.show(ROOT,HOME,{'pics':{}},address,event,postpone=postpone_update)
-        if installed() and info.get('download') and options()['autoDownload']:
+        blocked=(HOME/('blocked-'+info['tag'].lstrip('v'))).exists()
+        if blocked:
+            failure='Automatische Wiederholung gestoppt. Ursache prüfen und manuell erneut installieren.'
+        if not blocked and installed() and info.get('download') and options()['autoDownload']:
             stage_update(info)
             if not manual and not (HOME/('blocked-'+info['tag'].lstrip('v'))).exists() and options()['autoInstall'] and get('later3',0)<=time.time():
                 threading.Thread(target=deferred,args=(info,),daemon=True).start()
@@ -285,16 +289,24 @@ def records():
     with db() as c:
         for t,n,standard,price in c.execute('select max(t),n,standard,p from wb group by n,standard,p order by max(t) desc'):
             yield t,[dict(dst=n,ccu=True,cents=x,wb=w,lti=False,url='',qty=0) for x,w in [(standard,False),(price,True)]]
+def verified_inventory(s,ships,prices):
+    # Unknown imported rows remain editable and stored, never used as resources.
+    names={x['name'] for x in ships}|set(prices)|set(get('names',[]))
+    return dict(s,items=[x for x in s['items'] if not x.get('syncId') or
+        (x['dst'] in names and (not x['src'] or x['src'] in names))])
+
 def strategies(s):
     d=get('data')
     ships=get('ships')
     p,a=catalog(d,ships)
     models={x['name'] for x in ships}|{x['dst'] for x in a if x['ccu']}
     lti_starts={x['name'] for x in ships if x.get('ltiLastSeen') or x.get('ltiAvailableNow')}
-    try:return compare(s,p,a,d['history'],records(),d['checkedAt'],models,lti_starts)
+    try:return compare(verified_inventory(s,ships,p),p,a,d['history'],records(),d['checkedAt'],models,lti_starts)
     except ValueError as e:return dict(error=str(e))
 def plan(s):
-    p,a=catalog(get('data'),get('ships'))
+    ships=get('ships')
+    p,a=catalog(get('data'),ships)
+    s=verified_inventory(s,ships,p)
     try:
         best=solve(p,a,s)
         alt=solve(p,a,dict(s,wb=False)) if s['wb'] and best and best['wb'] else None
@@ -415,6 +427,10 @@ class Handler(BaseHTTPRequestHandler):
                 with lock:result=chains.snapshot(DB,True)
             elif action=='release':
                 result=check_release(delivery.TRUSTED_REPO,True)
+            elif action=='updateLog':
+                path=HOME/'updates.log'
+                if path.exists():os.startfile(str(path))
+                result=path.exists()
             elif action=='updateStatus':
                 result=status_update()
             elif action=='updateSetting':
@@ -515,6 +531,7 @@ def listen():
         if kernel.WaitForSingleObject(handles[0],0)==0:desktop.show(ROOT,HOME,address)
 if __name__=='__main__':
     try:
+        if tray:os.chdir(HOME)
         init()
         server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
         if tray and ROOT==install_path(HOME):

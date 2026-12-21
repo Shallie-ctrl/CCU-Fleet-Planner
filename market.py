@@ -129,6 +129,16 @@ def euro_rate(fetch):
                 stamp,value=max(rates)
                 return [value,stamp.isoformat()]
         except (ET.ParseError,ValueError,OSError):continue
+    # Independent ECB Data Portal endpoint if the XML feeds fail.
+    import csv,io
+    try:
+        data=fetch('https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?lastNObservations=1&format=csvdata',True)
+        for row in csv.DictReader(io.StringIO(data.lstrip('\ufeff'))):
+            if row.get('CURRENCY')!='USD' or row.get('CURRENCY_DENOM')!='EUR':continue
+            stamp=date.fromisoformat(row['TIME_PERIOD'])
+            value=float(row['OBS_VALUE'])
+            if 0<=(date.today()-stamp).days<=7 and 0<value<100:return [value,stamp.isoformat()]
+    except (csv.Error,KeyError,ValueError,OSError,TypeError):pass
     raise ValueError('Kein aktueller EZB-Kurs verfügbar')
 
 def product_url(name):

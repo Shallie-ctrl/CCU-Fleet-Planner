@@ -54,16 +54,34 @@ def probe(folder,home,python=None):
         finally:
             if proc.poll() is None:proc.kill()
 
+def move_folder(source,destination,notify=None,seconds=30):
+    """Retry only transient Windows sharing violations. Never replace a destination."""
+    import time
+    deadline=time.monotonic()+seconds
+    warned=False
+    while True:
+        if destination.exists():raise FileExistsError(str(destination))
+        try:
+            source.rename(destination)
+            return
+        except OSError as exc:
+            remaining=deadline-time.monotonic()
+            if getattr(exc,'winerror',None) not in (5,32,33) or remaining<=0:raise
+            if not warned and notify:
+                notify('Ordnerzugriff blockiert. Warte bis zu 30 Sekunden auf Freigabe.')
+            warned=True
+            time.sleep(min(.5,remaining))
+
 def switch(stage,target,check):
     previous=target.with_name('CCU-previous-'+uuid.uuid4().hex)
     exists=target.exists()
-    if exists:target.rename(previous)
+    if exists:move_folder(target,previous)
     try:
-        stage.rename(target)
+        move_folder(stage,target)
         check(target)
     except BaseException:
-        if target.exists() and not stage.exists():target.rename(stage)
-        if exists:previous.rename(target)
+        if target.exists() and not stage.exists():move_folder(target,stage)
+        if exists:move_folder(previous,target)
         raise
     if exists:print('Vorversion bleibt erhalten:',previous)
 

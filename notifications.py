@@ -26,7 +26,7 @@ def show(root,home,model,address,event,demo=False,postpone=None):
             cmd=(root/'popup.ps1').read_text('utf8')
             ps=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
             p=subprocess.run([str(ps),'-NoProfile','-NonInteractive','-STA','-EncodedCommand',
-                base64.b64encode(cmd.encode('utf-16le')).decode()],env=env,cwd=root,
+                base64.b64encode(cmd.encode('utf-16le')).decode()],env=env,cwd=home,
                 creationflags=subprocess.CREATE_NO_WINDOW,capture_output=True,timeout=45)
             if p.returncode:
                 raise RuntimeError(p.stderr[:1500])

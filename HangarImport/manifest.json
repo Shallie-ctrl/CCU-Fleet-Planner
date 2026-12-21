@@ -1,1 +1,27 @@
-{"manifest_version":3,"name":"CCU Fleet Planner – Hangar und RSI-Abgleich","version":"0.4.0","permissions":["activeTab","scripting","storage","alarms"],"host_permissions":["http://127.0.0.1/*","https://robertsspaceindustries.com/*"],"background":{"service_worker":"worker.js"},"action":{"default_title":"Hangar verbinden oder Shop vergleichen","default_popup":"popup.html"}}
+{
+  "manifest_version": 3,
+  "name": "CLIN Fleet Connector",
+  "version": "0.5.0.43",
+  "permissions": [
+    "nativeMessaging",
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "action": {
+    "default_title": "Hangar verbinden oder Shop vergleichen",
+    "default_popup": "popup.html"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAst4tct8FaZ2HHob6H8iorerIC+t8kX/XOwYpMq2IlN06KVb4/Ni1MLcEIQA5zXSF1GrRvvPN3vDSjDMNt+KB166bG9kl2XsJ6L89IDPPt/kwmcYcmmS2hGywIVMRGTYVvlIpiBKBILWNhbPim6CgjSAnkona0kMAUcJLNrHawbjS4vaOGQzlTXV5KhGI2u4+M9Wkarq0URk21nNCdC4W+Agez62IWH+8us5xbU4Z/F9vlxxDajtsBDeSEjTXzjfAgTKBQWjTxBcvRYaAG8hzat1P7T4lwAEaS3rN9GTZzEKsiJGJMnFC32vWPu25gdsmhpQbvVcDaGdXuItdtiCGHQIDAQAB",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "fleet@clin.local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  }
+}

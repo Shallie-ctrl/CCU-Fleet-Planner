@@ -1,6 +1,30 @@
 # CCU Fleet Planner by CLIN
 
-0.5.0-beta.4.2 · 21.12.2026 · Vorabversion für den Update-Test
+0.5.0-beta.4.3 · 21.12.2026 · Vorabversion für den Update-Test
+
+## 0.5.0-beta.4.3 · CLIN Fleet Connector (Testversion)
+
+- „Mein Hangar“ öffnet den externen RSI-Hangar zur Anmeldung. Die Browser-Sitzung bleibt im Browser. Native Messaging überträgt freigegebene Einträge lokal an die installierte Windows-App. Die Anzeige unterscheidet Aktivierung, letzten Browserkontakt und Übernahme.
+- Die bisherige Hintergrundabfrage und die Schnittstelle auf Port 47861 entfallen. Entferne die alte Erweiterung vor dem Test. Auch in der eingebetteten Ansicht startet die Prüfung nur auf Klick.
+- Neue Einträge bleiben geschützt. Änderungen werden markiert, fehlende Einträge bleiben erhalten. Lokale Profilnamen trennen neue Connector-Bestände. Manuelle und ältere Einträge bleiben gemeinsam sichtbar.
+- Testpaket ohne Store-Veröffentlichung oder Signatur. Keine offizielle RSI-Kontoverknüpfung. Die tatsächliche Seitenerkennung und Zulässigkeit bei RSI sind offen. Keine automatische Komplettabfrage.
+
+### Einrichtung und Grenzen
+
+1. Im installierten Planer „Mein Hangar“ und „Erweiterungsordner“ öffnen. Nur den installierten Ordner verwenden. Chrome und Edge laden HangarImport als entpackte Erweiterung im Entwicklermodus. Firefox ab 140 lädt die manifest.json unter about:debugging temporär bis zum Browserneustart. Nach einem Programmupdate die Erweiterung neu laden. Eine reguläre Verteilung erfordert weitere Store- und Signaturschritte.
+2. Ein lokales Profil wählen, etwa main. „RSI-Konto verbinden“ registriert den lokalen Empfänger erneut und öffnet den Standardbrowser. Über die Erweiterung lässt sich der lokale Kontakt prüfen. Weder der Profilname noch der Kontakt bestätigen die RSI-Identität. Vor jedem Wechsel das richtige lokale Profil wählen. Inaktive Connector-Einträge sind in der Sicherung enthalten und werden nicht verplant.
+3. Vor einem echten Einsatz die Erlaubnis von RSI klären. Die Bedingungen unter https://robertsspaceindustries.com/en/tos/ schränken automatisierte Verfahren ein. Ein Benutzerklick belegt keine Genehmigung. Für einen reinen Verbindungstest genügt der Kontakt ohne Übertragung. Die automatisierten Tests verwenden künstliche Daten.
+4. Zum Import Titel in der sichtbaren Liste markieren. Die Erweiterung prüft die zugehörigen sichtbaren Einträge auf der aktuellen Seite. Nur eindeutig erkannte Zeilen auswählen. Ohne angezeigte Pledge-ID eine eindeutige, dauerhaft gleiche lokale Kennung je Exemplar verwenden. Unterschiedliche Kennungen werden als unterschiedliche Exemplare behandelt. Die Vorschau warnt bei ähnlichem Bestand. Keine automatische Zusammenführung mit manuellen Einträgen. Im Zweifel verwerfen.
+5. Die Auswahl im Planer bestätigen. Jede Seite einzeln bearbeiten. Wiederholung mit gleicher Kennung darf keinen zweiten Eintrag erzeugen. Bei geänderten Angaben die Markierung prüfen und bei Bedarf den Eintrag selbst bearbeiten. Keine automatische Paketauflösung, Kaufpreisermittlung, Garantie für Rückkauf oder Übernahme von Store Credit. Kein automatischer Seitenwechsel.
+6. „Trennen“ verwirft die offene Vorschau und sperrt den Empfang. Die Browser-Anmeldung und die übernommenen Daten bleiben bestehen. Die Deinstallation entfernt die zugehörigen Host-Registrierungen. Das Add-on separat im Browser entfernen.
+
+### Technik und Abnahme
+
+connector.py verarbeitet Nachrichten der Version 1 bis 200 kB und maximal 100 Positionen. Der Launcher unterscheidet Chromium-Ursprung und Firefox-Kennung vom Tray-Start. Die Manifeste werden im lokalen Benutzerprofil erzeugt und unter HKCU registriert. Keine dauerhaften Hostrechte, Cookies oder Zugangsdaten im Nachrichtenformat. Änderungen an der Erweiterungs-ID müssen in Manifest, Launcher und Host gemeinsam erfolgen. Die Chrome-ID gilt für den mitgelieferten öffentlichen Entwicklungsschlüssel. Store-IDs vor Veröffentlichung prüfen.
+
+Der Eingang und die lokale Freigabe liegen unter connector43 in der vorhandenen SQLite-Tabelle kv. Profilwechsel und Übernahme verwenden Transaktionen und die Versionsprüfung des Planers. Importierte Sicherungen trennen den Connector. Die Profilzuordnung ist lokal und kein Zugriffsschutz gegen andere Benutzer desselben Windows-Kontos.
+
+Geändert wurden HangarImport, launcher.c, connector.py, planner.py, ui.html, desktop.ps1, setup.ps1, uninstall.ps1, Versions- und Paketlisten, Deploy-Hinweise, Dokumentation und Tests. test_connector.py und test_scan.cjs prüfen synthetische Nachrichten und Auswahl. check_install.py testet im Windows-Build beide Launcher-Aufrufe über Pipes im isolierten Profil. Noch separat testen müssen wir Registrierung, Browserstart, reale Seiten, Update, Neuinstallation und Deinstallation unter Windows. Ein erfolgreicher Build ersetzt diese Tests nicht.
 
 ## 0.5.0-beta.4.2 · Vier Wege zur Wunschflotte
 
@@ -16,8 +40,8 @@ Grundlage ist das GitHub-Quellpaket der Beta 4.1. Ein direkter Abgleich mit dem 
 ## Veröffentlichung
 
 1. Im bestehenden GitHub-Ordner auf main mit git status prüfen, ob lokale Änderungen vorliegen. Diese vorher sichern. Den Inhalt des Quellarchivs einschließlich .github direkt im Projektordner einspielen. Der Ordner .git bleibt bestehen.
-2. DEPLOY.cmd starten. Vor J die Version 0.5.0-beta.4.2 und Shallie-ctrl/CCU-Fleet-Planner kontrollieren. GitHub Actions baut den Launcher neu, testet und veröffentlicht nach Erfolg das Win64-Paket, Manifest und SHA-256 als Vorabrelease. UPDATE-TEST.cmd ist für eine spätere separate 4.3 vorgesehen.
-3. Die installierte Beta 4 oder 4.1 in ihrem gewählten Ordner belassen. Vorher eine Sicherung anlegen. Galaxy, Wunschziele, Einstellungen und eine gespeicherte Kette für den Vergleich notieren. Automatische Suche, Download, Installation sowie Beta-Kanal aktivieren, Gaming-Modus ausschalten, aus der Shopansicht zurückkehren.
+2. DEPLOY.cmd starten. Vor J die Version 0.5.0-beta.4.3 und Shallie-ctrl/CCU-Fleet-Planner kontrollieren. GitHub Actions baut den Launcher neu, testet und veröffentlicht nach Erfolg das Win64-Paket, Manifest und SHA-256 als Vorabrelease. UPDATE-TEST.cmd ist für eine spätere separate 4.4 vorgesehen.
+3. Die installierte Beta 4, 4.1 oder 4.2 in ihrem gewählten Ordner belassen. Vorher eine Sicherung anlegen. Galaxy, Wunschziele, Einstellungen und eine gespeicherte Kette für den Vergleich notieren. Automatische Suche, Download, Installation sowie Beta-Kanal aktivieren, Gaming-Modus ausschalten, aus der Shopansicht zurückkehren.
 4. Zum Test den Planer geöffnet lassen. Die alte Beta 4 prüft beim Start und stündlich. Eine manuelle Suche allein startet dort keine zeitgesteuerte Installation. Nach automatischem Download sind zwei Minuten Verzögerung vorgesehen. Die Installation kann bei laufendem Datenabgleich oder einer Verschiebung warten.
 5. Meldung, Download, Neustart und Version prüfen. In den Einstellungen den letzten Neustart und Pfad sowie Hangar, Wunschflotte, Ketten und Händlerprofile kontrollieren. Das Ergebnis getrennt von den automatischen Tests festhalten. Bei Problemen updates.log und update-journal.json im Profil aufbewahren. Vorversion und Sicherungen behalten.
 

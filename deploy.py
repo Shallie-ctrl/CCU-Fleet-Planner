@@ -5,8 +5,8 @@ from delivery import version
 from version_info import VERSION, REPO
 
 ROOT = Path(__file__).resolve().parent
-BASE = '0.5.0-beta.4.2'
-TEST = '0.5.0-beta.4.3'
+BASE = '0.5.0-beta.4.3'
+TEST = '0.5.0-beta.4.4'
 URL = 'https://github.com/'+REPO
 os.chdir(ROOT)
 
@@ -69,7 +69,7 @@ def deploy(test):
     require(set(run('git','ls-files').splitlines())<=set(names),'Fremde versionierte Dateien')
     v=VERSION
     if test:
-        require(v==BASE and local and run('git','show','HEAD:VERSION')==BASE,'Zuerst Beta 4.2 veröffentlichen')
+        require(v==BASE and local and run('git','show','HEAD:VERSION')==BASE,'Zuerst Beta 4.3 veröffentlichen')
         check_release(BASE)
         require(not run('git','diff','--name-only'),'Offene Änderungen vor Update-Test')
         v=TEST
@@ -87,7 +87,7 @@ def deploy(test):
         return
     if test:
         Path('VERSION').write_text(v+'\n',encoding='ascii')
-        Path('CHANGELOG.md').write_text('## Beta 4.3\n\nUpdate-Test von Beta 4.2. Bitte Version, Hangar und gespeicherte Ketten nach dem Neustart prüfen. Keine Schemaänderung.\n',encoding='utf8')
+        Path('CHANGELOG.md').write_text('## Beta 4.4\n\nUpdate-Test von Beta 4.3. Bitte Version, Hangar und gespeicherte Ketten nach dem Neustart prüfen. Keine Schemaänderung.\n',encoding='utf8')
     subprocess.run([sys.executable,'-B','-X','utf8','-m','unittest'],check=True)
     run('git','add','--',*names)
     require(set(run('git','ls-files').splitlines())==set(names),'Uploadliste stimmt nicht')

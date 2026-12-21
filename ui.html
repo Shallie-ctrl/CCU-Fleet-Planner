@@ -71,12 +71,18 @@ body.folded{--side:64px}.folded #tabs span{display:none}
 <div id=result></div></section>
 <section hidden>
 <div class=row><h1 class=grow>Mein Hangar</h1><button onclick="editItem(-1)" class=primary>+ Schiff oder CCU</button></div>
-<div class=card><h2>RSI-Konto</h2><p>Schiffe und Upgrades kannst du jederzeit von Hand eintragen. Zum Import öffne nach der Anmeldung den Hangar oder die Buybacks und prüfe die sichtbaren Einträge.</p><div class=row><button class=primary onclick="nativeGo('login')">Mit RSI verbinden</button><button onclick="nativeGo('hangar')">Hangar öffnen</button><button onclick="nativeGo('buyback')">Buybacks öffnen</button></div></div><div class=card id=reviewHangar hidden></div><div id=hangStats class=grid></div>
-<details class=card id=connection><summary>Optional · Browser-Erweiterung und Sicherung</summary>
-<p>Öffne in Edge oder Chrome die Erweiterungsverwaltung. Aktiviere den Entwicklermodus und lade „HangarImport“ als entpackte Erweiterung. Melde dich auf der RSI-Seite an. Erzeuge hier einen Verbindungscode und trage ihn ausschließlich in der Erweiterung ein.</p>
-<div class=row><button onclick="pair(true)">Neuer Verbindungscode</button><button onclick="pair(false)">Trennen</button><code id=paircode></code></div>
-<p class=muted id=bridge></p>
-<p>Die Erweiterung liest nur geöffnete Hangar- und Buyback-Seiten. Jede Seite mit den benötigten Details einmal öffnen. Neue Einträge bleiben geschützt. Fehlende Zeilen werden nie automatisch entfernt. Prüfe Varianten, LTI, Paketinhalt und mögliche Dubletten vor jeder Freigabe.</p>
+<div class=card><h2>RSI-Konto</h2><p>Schiffe und Upgrades kannst du jederzeit von Hand eintragen. Zum Import öffne nach der Anmeldung den Hangar oder die Buybacks und prüfe die sichtbaren Einträge.</p><div class=row><button class=primary onclick="nativeGo('login')">Intern anmelden</button><button onclick="nativeGo('hangar')">Hangar öffnen</button><button onclick="nativeGo('buyback')">Buybacks öffnen</button></div></div><div class=card id=reviewHangar hidden></div><div id=hangStats class=grid></div>
+<div class=card><div class=row><h2 class=grow>CLIN Fleet Connector · Beta</h2><button onclick="fleet('folder')">Erweiterungsordner</button></div>
+<p id=bridge>Lokalen Status prüfen …</p>
+<div class=row><label>Lokales Profil <input id=fleetName list=fleetNames maxlength=32 placeholder="z. B. main"></label><datalist id=fleetNames></datalist>
+<button class=primary onclick="fleet('connect')">RSI-Konto verbinden</button><button onclick="fleet('hangar')">Jetzt synchronisieren</button><button onclick="fleet('buyback')">Buybacks im Browser</button><button onclick="fleet('disconnect')">Trennen</button></div>
+<details><summary>Einrichtung und Import</summary>
+<ol><li>Alte Hangar-Erweiterung entfernen. In Chrome oder Edge unter Erweiterungen den Entwicklermodus einschalten und „HangarImport“ aus der Installation entpackt laden. In Firefox unter about:debugging → Dieser Firefox die manifest.json temporär laden.</li>
+<li>Lokalen Profilnamen wählen und verbinden. Anmeldung im Standardbrowser abschließen. Das Profil ordnest du selbst zu. Manuelle und ältere Einträge bleiben profilübergreifend sichtbar.</li>
+<li>Auf der geöffneten RSI-Seite gewünschte Titel markieren, CLIN Fleet Connector öffnen und Auswahl prüfen. Gleiche Kennung pro Exemplar beibehalten. Jede Seite einzeln übertragen und hier bestätigen.</li></ol>
+<p>Der Connector kann keine Anmeldung bestätigen. Keine Hintergrundabfragen. Neue Einträge bleiben geschützt. Bei unklaren Paketen oder fehlenden Kennungen bitte manuell erfassen.</p></details>
+<div id=fleetPreview></div></div>
+<details class=card id=connection><summary>Sicherung und Dateiimport</summary>
 <button onclick="backup()">Sicherung exportieren</button> <button onclick="$('file').click()">JSON importieren</button><input id=file type=file hidden accept=".json" onchange="upload(this)">
 </details>
 <form class=card id=edit hidden onsubmit="event.preventDefault();window.item()">
@@ -164,6 +170,7 @@ $('tabs').innerHTML='<div class=upper>'+entries.slice(0,9).map(navButton).join('
 let currentPage=8,prefs={},ready=false
 function page(i,preserve=false){
  currentPage=i
+ if(i===1)fleet()
  window.scrollTo?.(0,0)
  if(i===8&&m&&chosen<0)browseList()
  if(i===6)library()
@@ -237,8 +244,29 @@ function removeItem(i){
  if(x.syncId)(s.ignored??=[]).push(x.syncId)
  s.items.splice(i,1);$('edit').hidden=true;draw()
 }
-async function pair(on){
- let key=await api('pair',on);$('paircode').textContent=key;m.paired=!!key;renderStock()
+let fleetSeq=0,fleetTicket=''
+async function fleet(op='status'){
+ if(['connect','accept'].includes(op)&&!$('edit').hidden)return alert('Bitte zuerst die Bearbeitung abschließen.')
+ if(op==='disconnect'&&!confirm('Verbindung trennen und offene Vorschau verwerfen? Übernommene Einträge bleiben erhalten.'))return
+ const account=$('fleetName').value.trim()||'main'
+ const seq=++fleetSeq
+ try{
+  const x=await api('connector',{op,account,ticket:fleetTicket})
+  if(x.error)throw Error(x.error)
+  if(['hangar','buyback','folder'].includes(op))return
+  if(['accept','connect'].includes(op)){await load();if(op==='connect')await fleet('hangar');return fleet()}
+  if(seq!==fleetSeq)return
+  const stamp=t=>new Date(t).toLocaleString('de-DE')
+  $('bridge').textContent=(x.account?'Aktiviert · '+x.account+(x.contact?' · Letzter Browserkontakt '+stamp(x.contact):' · Warte auf Erweiterung'):'Getrennt'+(x.active?' · Bestand '+x.active:''))+
+    (x.last?' · Letzte Übernahme '+stamp(x.last)+' · '+x.report.added+' neu · '+x.report.changed+' Änderungen prüfen':'')
+  if(!$('fleetName').value)$('fleetName').value=x.active||'main'
+  $('fleetNames').innerHTML=[...x.profiles,x.active].filter(Boolean).map(n=>'<option value="'+esc(n)+'"></option>').join('')
+  if((x.ticket||'')!==fleetTicket){
+   fleetTicket=x.ticket||''
+   $('fleetPreview').innerHTML=x.pending?'<h2>Vorschau · '+esc(x.account)+'</h2>'+table(['Art','Eintrag','Versicherung','Melt','Rückkauf','Prüfung'].join('|'),x.pending.map(r=>[esc(r.kind),esc((r.src?r.src+' → ':'')+r.dst)+(r.wb?' · WB':''),esc(r.insurance),usd(r.melt),usd(r.cents||null),esc(r.hint)]))+
+   '<p>Fehlende Einträge bleiben bestehen. Bei Dubletten die Auswahl korrigieren.</p><button class=primary onclick="fleet(\'accept\')">Auswahl übernehmen</button> <button onclick="fleet(\'discard\')">Verwerfen</button>':''
+  }
+ }catch(e){if(op!=='status')alert(e.message);else $('bridge').textContent=e.message}
 }
 function plainName(n){return String(n).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
 function tile(x){
@@ -255,7 +283,6 @@ function pathStrip(rows){
 function renderStock(){
  let ships=s.items.filter(x=>category(x)==='Schiff'),sum=(a,f)=>a.reduce((n,x)=>n+x.qty*f(x),0)
  $('pictures').checked=!!s.pictures
- $('bridge').textContent=(m.bridge?(m.paired?'Code aktiv':'Noch nicht verbunden'):'Port 47861 belegt. Automatischer Import pausiert.')+' · Letzter Empfang '+(s.lastSync?date(s.lastSync):'–')
  $('hangStats').innerHTML=card('Schiffe und Fahrzeuge',sum(ships,()=>1))+card('Davon mit LTI',sum(ships,x=>+x.lti),'green')+card('Bekannte Referenzwerte',ships.some(x=>m.prices[x.dst]==null)?'Unvollständig':usd(sum(ships,x=>m.prices[x.dst])))+card('Ungenutzte CCUs',sum(s.items,x=>+(category(x)==='CCU')))
  const vehicles=new Set(archive.filter(x=>x.group==='Bodenfahrzeuge').map(x=>x.name))
  const own=s.items.filter(x=>x.kind==='Hangar')
@@ -841,5 +868,5 @@ function productDetail(i,record=true){
  if(record)window.scrollTo?.(0,0)
 }
 
-load().then(()=>{boot();if(location.hash==='#updates')page(4);if(location.hash.startsWith('#ship=')){$('q').value=decodeURIComponent(location.hash.slice(6));$('filter').value='Alle';radar();page(2,true)}if(location.hash==='#radar')page(2);if(location.hash==='#meldungen')page(7)});Promise.resolve().then(()=>setInterval(async()=>{let [rev,busy]=await api('check');$('sync').textContent=busy?'Abruf läuft …':'Daten aktualisieren';if(currentPage===7&&$('pauseEnd').textContent)await alerts();if(currentPage===4&&document.activeElement?.type!=='checkbox')await updateDisplay();if(rev!==m.rev)await load();else if(lastHour!==String(Math.floor(Date.now()/60000)))await draw()},4000))
+load().then(()=>{boot();if(location.hash==='#updates')page(4);if(location.hash.startsWith('#ship=')){$('q').value=decodeURIComponent(location.hash.slice(6));$('filter').value='Alle';radar();page(2,true)}if(location.hash==='#radar')page(2);if(location.hash==='#meldungen')page(7)});Promise.resolve().then(()=>setInterval(async()=>{let [rev,busy]=await api('check');$('sync').textContent=busy?'Abruf läuft …':'Daten aktualisieren';if(currentPage===1)await fleet();if(currentPage===7&&$('pauseEnd').textContent)await alerts();if(currentPage===4&&document.activeElement?.type!=='checkbox')await updateDisplay();if(rev!==m.rev)await load();else if(lastHour!==String(Math.floor(Date.now()/60000)))await draw()},4000))
 </script></html>

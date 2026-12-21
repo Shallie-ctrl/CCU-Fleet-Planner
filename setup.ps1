@@ -43,6 +43,8 @@ $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
   & "$root\runtime\python.exe" -X utf8 updater.py $path
   if($LASTEXITCODE){throw 'Installation abgebrochen. Planer im Tray schließen und Konsolenmeldung prüfen.'}
   $exe=Join-Path $path 'FleetPlanner.exe'
+  & "$path\runtime\python.exe" -B -X utf8 "$path\connector.py" register
+  if($LASTEXITCODE){[void][Windows.MessageBox]::Show('Connector in Mein Hangar erneut aktivieren.')}
   $shell=New-Object -ComObject WScript.Shell
   foreach($entry in @('Programs','DesktopDirectory')){
    $enabled=if($entry -eq 'Programs'){(ui menu).IsChecked}else{(ui desk).IsChecked}

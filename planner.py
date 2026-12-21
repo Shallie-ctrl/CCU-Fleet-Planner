@@ -1,3 +1,4 @@
+import connector
 import shutil
 from version_info import install_path
 import browse, desktop, market
@@ -320,7 +321,7 @@ def model():
     names=set(get('old',[])+get('names')+list(prices)+[x['name'] for x in ships])
     pics={x['hk']:x['img'] for x in data['items'] if x.get('hk') and re.fullmatch(r'https://media.openhangar.space/[a-zA-Z0-9._/-]+',x.get('img') or '')}
     pics.update({k:v for k,v in get('pics',json.loads((ROOT/'pictures.json').read_text('utf8'))).items() if isinstance(v,str) and re.fullmatch(r'https://media.openhangar.space/[a-zA-Z0-9._/-]+',v)})
-    return dict(pics=pics,bridge=bridge,paired=bool(get('pair')),names=sorted(names,key=str.casefold),prices=prices,shop=offers,history=data['history'],state=get('state',DEFAULT),rate=get('rate',[1.0704,'18.12.2026 · offline']),stamp=data['checkedAt'],status=status,rev=revision)
+    return dict(pics=pics,names=sorted(names,key=str.casefold),prices=prices,shop=offers,history=data['history'],state=get('state',DEFAULT),rate=get('rate',[1.0704,'18.12.2026 · offline']),stamp=data['checkedAt'],status=status,rev=revision)
 def history(name):
     result=[]
     with db() as c:
@@ -339,7 +340,7 @@ def autostart(enabled=None):
             except FileNotFoundError:pass
         try:return winreg.QueryValueEx(k,key)[0]=='"'+str(ROOT/'FleetPlanner.exe')+'"'
         except FileNotFoundError:return False
-bridge=False
+
 token=secrets.token_urlsafe(24)
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
@@ -358,21 +359,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send((ROOT/'ui.html').read_bytes(),True)
     def do_POST(self):
         global revision
-        if self.path=='/hangar-sync' and bridge and self.headers.get('Host')==host:
-            key=get('pair')
-            if not key or not secrets.compare_digest(self.headers.get('X-Fleet-Key','').encode(),key.encode()):return self.send_error(403)
-            try:
-                size=int(self.headers['Content-Length'])
-                if not 0<size<400000:raise ValueError()
-                rows=json.loads(self.rfile.read(size))
-                with lock:
-                    current=get('state',dict(DEFAULT,items=[]))
-                    result=merge(current,rows)
-                    validate(current)
-                    with db() as c:put(c,'state',current)
-                    revision+=1
-                return self.send(result)
-            except Exception:return self.send({'error':'Import nicht möglich. Bestand und Datenformat prüfen.'})
         if self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host or not self.path.startswith('/'+token+'/'):return self.send_error(403)
         try:
             length=int(self.headers['Content-Length'])
@@ -480,10 +466,20 @@ class Handler(BaseHTTPRequestHandler):
                         put(c,'ui3',prefs)
                 paused,duration,until=pause_state()
                 result=dict(repo=delivery.TRUSTED_REPO,paused=paused,duration=duration,until=until,events=events,read=prefs.get('read',0))
-            elif action=='pair':
-                key=secrets.token_urlsafe(24) if s else ''
-                with db() as c:put(c,'pair',key)
-                result=key
+            elif action=='connector':
+                op=s['op']
+                if op=='folder':
+                    os.startfile(str(ROOT/'HangarImport'))
+                    result={}
+                elif op in ('hangar','buyback'):
+                    webbrowser.open('https://robertsspaceindustries.com/en/account/'+('pledges' if op=='hangar' else 'buy-back-pledges'))
+                    result={}
+                else:
+                    if op=='connect' and os.name=='nt' and '--test' not in sys.argv:
+                        connector.register()
+                    with lock,db() as c:
+                        result=connector.action(c,s,DEFAULT,validate)
+                        if op in ('connect','accept'): revision+=1
             elif action=='check':result=[revision,syncing.locked()]
             elif action=='refresh':
                 threading.Thread(target=refresh,args=(True,),daemon=True).start()
@@ -507,7 +503,9 @@ class Handler(BaseHTTPRequestHandler):
                     result=plan(s)
                     result['syncVersion']=s.get('syncVersion',0)
                     if action=='plan' or 'error' not in result:
-                        with db() as c:put(c,'state',s)
+                        with db() as c:
+                            put(c,'state',s)
+                            if action=='import':connector.save(c,{})
             else:return self.send_error(404)
         except Exception as e:result={'error':str(e)}
         self.send(result)
@@ -518,14 +516,10 @@ def listen():
 if __name__=='__main__':
     try:
         init()
-        if '--test' in sys.argv:
-            server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
-        else:
-            try:
-                server=ThreadingHTTPServer(('127.0.0.1',47861),Handler)
-                bridge=True
-            except OSError:
-                server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+        server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+        if tray and ROOT==install_path(HOME):
+            try:connector.register()
+            except OSError:pass
         host='127.0.0.1:'+str(server.server_port)
         address='http://'+host+'/'+token+'/'
         if tray:

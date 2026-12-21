@@ -23,17 +23,17 @@ function shop(tab){
  let d=JSON.parse(await file.files[0].text())
  if(!Array.isArray(d.review)||!d.review.length||d.review.length>500||!d.review.every(x=>typeof x.src==='string'&&typeof x.dst==='string'&&Number.isInteger(x.cents)))throw Error()
  items=d.review
- await chrome.storage.local.set({items})
+ await webext.storage.local.set({items})
  fill()
  }catch{log.textContent='Bitte einen gültigen Prüfzettel wählen.'}
  }
- chrome.storage.local.get('items').then(d=>{if(d.items){items=d.items;fill()}})
+ webext.storage.local.get('items').then(d=>{if(d.items){items=d.items;fill()}})
  sel.onchange=change
  root.querySelector('button').onclick=async()=>{
  let x=items[sel.selectedIndex]
  if(!x)return
  try{
- let [{result}]=await chrome.scripting.executeScript({target:{tabId:tab.id},args:[x],func:(x)=>{
+ let [{result}]=await webext.scripting.executeScript({target:{tabId:tab.id},args:[x],func:(x)=>{
  if(location.hostname!=='robertsspaceindustries.com'||!location.pathname.includes('/pledge/'))return []
  let text=document.body.innerText.toLowerCase().replace(/\s+/g,' ')
  let words=[x.src,x.dst,x.wb?'Warbond':'',x.lti?'LTI':''].filter(Boolean)
@@ -47,6 +47,6 @@ function shop(tab){
  }
  let clear=document.createElement('button')
  clear.textContent='Prüfzettel löschen'
- clear.onclick=async()=>{await chrome.storage.local.remove('items');root.replaceChildren()}
+ clear.onclick=async()=>{await webext.storage.local.remove('items');root.replaceChildren()}
  root.append(clear)
 }

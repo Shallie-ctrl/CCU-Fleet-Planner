@@ -1,3 +1,10 @@
+## 0.5.0-beta.4.3 · CLIN Fleet Connector (Testversion)
+
+- „Mein Hangar“ öffnet den externen RSI-Hangar zur Anmeldung. Die Browser-Sitzung bleibt im Browser. Native Messaging überträgt freigegebene Einträge lokal an die installierte Windows-App. Die Anzeige unterscheidet Aktivierung, letzten Browserkontakt und Übernahme.
+- Die bisherige Hintergrundabfrage und die Schnittstelle auf Port 47861 entfallen. Entferne die alte Erweiterung vor dem Test. Auch in der eingebetteten Ansicht startet die Prüfung nur auf Klick.
+- Neue Einträge bleiben geschützt. Änderungen werden markiert, fehlende Einträge bleiben erhalten. Lokale Profilnamen trennen neue Connector-Bestände. Manuelle und ältere Einträge bleiben gemeinsam sichtbar.
+- Testpaket ohne Store-Veröffentlichung oder Signatur. Keine offizielle RSI-Kontoverknüpfung. Die tatsächliche Seitenerkennung und Zulässigkeit bei RSI sind offen. Keine automatische Komplettabfrage.
+
 ## 0.5.0-beta.4.2 · Vier Wege zur Wunschflotte
 
 - **Sofortkauf** berücksichtigt freigegebenen Besitz und eine Stunde gültige eigene Bestätigungen mit Stückzahl. Die Schätzung aus dem Shopstand bleibt separat.

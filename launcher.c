@@ -35,6 +35,30 @@ static LRESULT CALLBACK proc(HWND w,UINT m,WPARAM a,LPARAM b){
  return DefWindowProcW(w,m,a,b);
 }
 int WINAPI WinMain(HINSTANCE h,HINSTANCE prev,LPSTR args,int n){
+ // Native messages must bypass the tray singleton. Forward only fixed arguments.
+ int count=0;
+ LPWSTR *argv=CommandLineToArgvW(GetCommandLineW(),&count);
+ BOOL native=argv && ((count>=2 && !wcscmp(argv[1],L"chrome-extension://ebjmjojlbddhmjfidgbkepdkfdkjglka/")) ||
+                      (count>=3 && !wcscmp(argv[2],L"fleet@clin.local")));
+ if(argv) LocalFree(argv);
+ if(native){
+   WCHAR root[32768],exe[32768];
+   DWORD size=GetModuleFileNameW(NULL,root,32768);
+   if(!size || size>32720 || !wcsrchr(root,L'\\')) return 1;
+   *wcsrchr(root,L'\\')=0;
+   swprintf_s(exe,32768,L"%ls\\runtime\\python.exe",root);
+   WCHAR command[]=L"python.exe -B -X utf8 connector.py native";
+   STARTUPINFOW st={0};st.cb=sizeof st;st.dwFlags=STARTF_USESTDHANDLES;
+   st.hStdInput=GetStdHandle(STD_INPUT_HANDLE);st.hStdOutput=GetStdHandle(STD_OUTPUT_HANDLE);
+   st.hStdError=GetStdHandle(STD_ERROR_HANDLE);
+   if(!SetHandleInformation(st.hStdInput,HANDLE_FLAG_INHERIT,HANDLE_FLAG_INHERIT) ||
+      !SetHandleInformation(st.hStdOutput,HANDLE_FLAG_INHERIT,HANDLE_FLAG_INHERIT)) return 1;
+   if(!CreateProcessW(exe,command,NULL,NULL,TRUE,CREATE_NO_WINDOW,NULL,root,&st,&pi))return 1;
+   CloseHandle(pi.hThread);
+   WaitForSingleObject(pi.hProcess,INFINITE);
+   DWORD exitCode=1; GetExitCodeProcess(pi.hProcess,&exitCode);CloseHandle(pi.hProcess);
+   return (int)exitCode;
+ }
  show=CreateEventW(NULL,FALSE,FALSE,L"Local\\CCU02Open");
  if(GetLastError()==ERROR_ALREADY_EXISTS){SetEvent(show);return 0;}
  stop=CreateEventW(NULL,FALSE,FALSE,L"Local\\CCU02Exit");alert=CreateEventW(NULL,FALSE,FALSE,L"Local\\CCU02Alert");

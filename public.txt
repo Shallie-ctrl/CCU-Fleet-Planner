@@ -96,3 +96,6 @@ catalog_audit.py
 DATENPRUEFUNG.md
 test_prices.py
 check_upgrade.py
+connector.py
+test_connector.py
+test_scan.cjs

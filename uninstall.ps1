@@ -20,6 +20,8 @@ foreach($prop in $spec.files.psobject.Properties){
   $files+=$f
  }
 }
+& "$root\runtime\python.exe" -B -X utf8 "$root\connector.py" remove
+if($LASTEXITCODE){throw 'Connector konnte nicht getrennt werden'}
 $shell=New-Object -ComObject WScript.Shell
 foreach($folder in @('Programs','DesktopDirectory')){
  $lnk=Join-Path ([Environment]::GetFolderPath($folder)) 'CCU Fleet Planner.lnk'

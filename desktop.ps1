@@ -120,7 +120,7 @@ function showShop($address){
  if($script:site.Source -ne $uri){$script:site.Source=$uri}
 }
 function browserLogin {
- $answer=[Windows.MessageBox]::Show('Der Anbieter benötigt möglicherweise einen externen Browser. Die externe Sitzung bleibt dort. Anmeldeseite öffnen?','Anmeldung','YesNo')
+ $answer=[Windows.MessageBox]::Show('Der Anbieter benötigt möglicherweise einen externen Browser. Die Sitzung bleibt im Browser. Für RSI anschließend unter Mein Hangar den CLIN Fleet Connector nutzen. Anmeldeseite öffnen?','Anmeldung','YesNo')
  if($answer -eq 'Yes'){
   $login=if($script:site -eq $rsi){'https://robertsspaceindustries.com/en/connect'}else{'https://www.mmopixel.com/'}
   [void][Diagnostics.Process]::Start($login)
@@ -174,13 +174,6 @@ $rsi.Add_CoreWebView2InitializationCompleted({param($sender,$e)
  $core=$sender.CoreWebView2
  $core.Settings.IsPasswordAutosaveEnabled=$false
  $core.Settings.IsGeneralAutofillEnabled=$false
- $core.Add_NavigationCompleted({param($sender,$e)
- if($e.IsSuccess -and $script:site -eq $rsi -and $rsi.Visibility -eq 'Visible' -and $sender.Source -match '^https://robertsspaceindustries\.com/(?:[a-z]{2}/)?account/(pledges|buy-back-pledges|buyback|hangar)(/|\?|#|$)'){
-  $script:deadline=[datetime]::UtcNow.AddSeconds(15)
-  [void]$rsi.ExecuteScriptAsync("setTimeout(async()=>{try{const rows=await ($scan)();if(rows.length)window.chrome.webview.postMessage(rows)}catch{}},1800)")
-  $script:automatic=$true
- }
- })
  $core.Add_WebMessageReceived({param($sender,$e)
  if(!$script:deadline -or $e.Source -notmatch '^https://robertsspaceindustries\.com/(?:[a-z]{2}/)?account/(pledges|buy-back-pledges|buyback|hangar)(/|\?|#|$)'){return}
  $script:deadline=$null;(part readRows).IsEnabled=$true

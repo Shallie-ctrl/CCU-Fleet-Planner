@@ -13,6 +13,17 @@ async function session(round){
  await eval('(async()=>{'+js+`
  await load()
  await boot()
+ if(!round){
+   $('edit').hidden=true
+   await fleet()
+   assert.ok($('bridge').textContent.includes('Getrennt'))
+   const cx=await api('connector',{op:'connect',account:'main'})
+   assert.equal(cx.active,'main')
+   await load()
+   await fleet()
+   assert.ok($('bridge').textContent.includes('Warte auf Erweiterung'))
+   await api('connector',{op:'disconnect'})
+ }
  {
  const oldRate=m.rate,oldStamp=m.stamp
  m.rate=[1,new Date().toISOString().slice(0,10)];m.stamp=Date.now()

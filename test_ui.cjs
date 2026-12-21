@@ -49,6 +49,12 @@ async function session(round){
    assert.ok($('detail').innerHTML.includes('Galaxy - Candor Paint'))
    assert.ok($('detail').innerHTML.includes('https://www.mmopixel.com/de/star-citizen/galaxy-standalone-ship'))
    assert.equal(archive[chosen].offers.length,2)
+   for(const offer of archive[chosen].offers){
+     assert.ok($('detail').innerHTML.includes('href="'+offer.u+'"'))
+     assert.ok($('detail').innerHTML.includes(usd(offer.p*100)))
+   }
+   assert.ok($('detail').innerHTML.includes('€'))
+   assert.ok($('detail').innerHTML.includes('RSI Explore'))
    await bookmark()
    assert.deepEqual(s.targets,[])
    backToList()

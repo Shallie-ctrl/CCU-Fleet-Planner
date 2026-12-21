@@ -1,4 +1,4 @@
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 import subprocess,sys,tempfile,os
 for stream in (sys.stdout, sys.stderr):
  if hasattr(stream, "reconfigure"):
@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
    errors=[]
    page.on('pageerror',lambda e: errors.append(str(e)))
    page.set_default_timeout(4000)
-   page.add_init_script('window.chrome.webview={addEventListener:(k,fn)=>window.receive=fn}')
+   page.add_init_script('window.chrome = window.chrome || {}; window.chrome.webview = {addEventListener:(k,fn)=>window.receive=fn, postMessage:msg=>window.lastNativeMessage=msg}')
    page.goto(url)
    page.wait_for_function('() => !!m && !!latestPlan')
    if not i:
@@ -36,15 +36,33 @@ with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
    print(page.locator('#hitCount').inner_text(),page.locator('#productGrid').inner_text()[:100])
    if not i:
     page.locator('#productGrid .product').first.click()
-    assert page.locator('#detail .product').count()==10
-    assert page.locator('#detail a').count()==3
+    detail=page.locator('#detail')
+    expect(detail.locator('h1')).to_have_text('Galaxy')
+    expect(detail.locator('.product').filter(has_text='Galaxy - Cargo Module')).to_be_visible()
+    expect(detail.locator('.product').filter(has_text='Galaxy - Candor Paint')).to_be_visible()
+    for label, path, price in [
+     ('Warbond','Galaxy-2-Year-Warbond','360,00'),
+     ('Standard','Galaxy','400,00')]:
+     offer=detail.locator('.offer').filter(has_text='RSI · '+label+' · Galaxy')
+     expect(offer).to_have_count(1)
+     expect(offer.locator('a')).to_have_attribute('href','https://robertsspaceindustries.com/pledge/Standalone-Ships/'+path)
+     expect(offer.locator('b')).to_contain_text(price+' $')
+     expect(offer.locator('b')).to_contain_text('€')
+    third=detail.locator('.offer').filter(has_text='MMOPIXEL · Drittanbieter')
+    expect(third.locator('a')).to_have_attribute('href','https://www.mmopixel.com/de/star-citizen/galaxy-standalone-ship')
+    if page.evaluate('!!window.chrome?.webview'):
+     expect(detail.get_by_role('button',name='RSI Explore · 3D')).to_be_visible()
+     detail.get_by_role('button',name='RSI Explore · 3D').click()
+     assert page.evaluate('window.lastNativeMessage')=='galaxy'
+    else:
+     expect(detail.get_by_role('link',name='RSI Explore')).to_have_attribute('href','https://robertsspaceindustries.com/en/pledge/ships/galaxy/Galaxy')
     page.get_by_text('☆ Merken').click()
     page.get_by_text('★ Gemerkt',exact=True).wait_for()
     page.screenshot(path=h+'/detail.png')
     if os.getenv('PREVIEW'):
      import shutil
      for name in ['list','detail']:shutil.copy(h+'/'+name+'.png',os.getenv('PREVIEW'))
-    page.locator('#detail .product').nth(3).click()
+    detail.locator('.product').filter(has_text='Galaxy - Cargo Module').click()
     page.get_by_text('Zu Galaxy',exact=True).click()
     page.get_by_text('← Katalog').click()
     page.locator('#findProduct').fill('')
@@ -58,7 +76,7 @@ with tempfile.TemporaryDirectory() as h,sync_playwright() as pw:
     page.wait_for_function("() => s.items.length===1")
    else:
     page.locator('#groups').get_by_text('Gemerkt').click()
-    assert page.locator('#productGrid .product').count()==1
+    expect(page.locator('#productGrid .product')).to_have_count(1)
     assert page.evaluate("s.items[0].dst==='Galaxy' && s.items[0].policy==='keep' && !s.targets.length")
    assert not errors,errors
    page.close()

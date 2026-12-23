@@ -101,3 +101,5 @@ test_connector.py
 test_scan.cjs
 diagnose.py
 test_update44.py
+coupons.py
+test_coupons.py

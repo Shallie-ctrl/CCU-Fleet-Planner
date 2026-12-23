@@ -1,3 +1,7 @@
+## Beta 4.6 – Gutschein-Vorschau
+
+- MMOPIXEL: öffentliche Gutscheincode-Hinweise erkennen und im Radar sowie bei Produktpreisen als ungeprüfte Rechenbeispiele anzeigen. Keine Änderung der bestätigten Preise oder CCU-Optimierung. Live- und Windows-Prüfung ausstehend.
+
 ## 0.5.0-beta.4.4 · Windows-Update und Diagnose
 
 - Bei blockiertem Installationsordner wartet der Updater je Ordnerwechsel bis zu 30 Sekunden. Auch ein Abbruch vor dem ersten Umbenennen sperrt automatische Wiederholungen dieser Version. Nach Freigabe ist ein manueller Versuch möglich.

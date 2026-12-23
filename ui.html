@@ -99,7 +99,7 @@ body.folded{--side:64px}.folded #tabs span{display:none}
 <div class=row><select id=category onchange="renderStock()"><option>Alle</option><option>Prüfen</option><option>Schiff</option><option>CCU</option><option>Buyback</option><option>Angebot</option></select><input id=findShip class=grow oninput="renderStock()" placeholder="Hangar durchsuchen"><label><input id=pictures type=checkbox onchange="s.pictures=this.checked;draw()"> Bilder von Open Hangar laden</label></div>
 <div id=stock></div>
 </section>
-<section hidden><h1 id=radarTitle>Warbond-Radar</h1><p class=muted>Ein CCU-Zielwert ist die Berechnungsbasis. Die geschätzten Upgrade-Kosten ergeben sich nach Abzug des Ausgangswerts. Zeitlich begrenzte und kontogebundene Angebote können fehlen.</p><div class=row><input id=q oninput="radar()" placeholder="Schiff suchen"><select id=filter onchange="radar()"><option>Warbond</option><option>LTI</option><option>Alle</option><option>CCU</option></select></div><div class=card id=radar></div></section>
+<section hidden><h1 id=radarTitle>Warbond-Radar</h1><button onclick="couponRadar()">Gutscheine &amp; Aktionen</button><div id="couponPanel" hidden></div><p class=muted>Ein CCU-Zielwert ist die Berechnungsbasis. Die geschätzten Upgrade-Kosten ergeben sich nach Abzug des Ausgangswerts. Zeitlich begrenzte und kontogebundene Angebote können fehlen.</p><div class=row><input id=q oninput="radar()" placeholder="Schiff suchen"><select id=filter onchange="radar()"><option>Warbond</option><option>LTI</option><option>Alle</option><option>CCU</option></select></div><div class=card id=radar></div></section>
 <section hidden><h1>Preisverlauf</h1><div class=row><input id=look list=ships placeholder="Schiff suchen" oninput="listShips()"><button onclick="findHistory()">Verlauf anzeigen</button></div><div id=hist></div><div class=card id=list></div></section>
 <section hidden><h1>Einstellungen</h1><div class=card><label>MwSt. in % <input id=tax type=number min=0 max=100 step=.01 onchange="settings()"></label><p id=rate></p><details id=fxBox><summary>€ / $ · Währungsrechner</summary>
 <div class=row oninput="calculateFx()"><input type=number id=fxAmount value=100 step=0.01 min=0 aria-label="Betrag"><select id=fxDirection><option>USD → EUR</option><option>EUR → USD</option></select>
@@ -419,6 +419,14 @@ function currentRate(){
  const age=Date.now()-Date.parse(m.rate[1]==='18.12.2026 · offline'?'2026-12-18':m.rate[1])
  return m.rate[0]>0 && age>=-86400000 && age<=7*86400000
 }
+async function couponRadar(){
+ const box=$('couponPanel');box.hidden=!box.hidden;if(box.hidden)return;
+ box.textContent='Gutscheine werden geladen …';
+ try{const d=await api('coupons');box.innerHTML='<div class="card"><b>MMOPIXEL · Gutscheine & Aktionen</b><p>'+ (d.offline?'Keine aktuelle Prüfung verfügbar.':'Letzte Prüfung: '+esc(date(d.checked)))+'</p>'+couponRows(d.rows||[])+'<p>Keine Erkennung bedeutet nicht, dass keine Gutscheine existieren.</p></div>'}catch{box.textContent='Abruf fehlgeschlagen'}
+}
+function couponRows(rows,price=null,currency='EUR'){
+ return rows.map(c=>'<div class="card"><b>'+esc(c.code)+'</b> · ungeprüft'+(c.percent!=null?' · möglicher Rabatt '+esc(c.percent)+' %':' · Rabatt unbekannt')+(price!=null&&c.percent!=null?'<p>Rechenbeispiel bei Anwendbarkeit: '+esc((Math.round(price*(100-c.percent))/100).toLocaleString('de-DE',{style:'currency',currency}))+'</p>':'')+'<small>'+esc(c.context)+'</small><p>Gültigkeit, Mindestwert, Ausschlüsse und Kombination im Checkout prüfen.</p>'+external(c.source,'Quelle')+'</div>').join('')||'<small>Keine eindeutigen Gutscheincodes erkannt.</small>'
+}
 function priceCards(x,data){
  if(!data?.rows?.length)return '<small>Preis unbekannt · keine eindeutige Händlerangabe</small>'
  const fresh=Date.now()-m.stamp>=0 && Date.now()-m.stamp<3600000
@@ -432,7 +440,7 @@ function priceCards(x,data){
  for(const r of rows){
    const diff=base&&!data.offline&&r.eur&&['gelistet','Bestellbutton vorhanden'].includes(r.state)?base-r.eur:null
    const gap=diff===null?'':(diff===0?'Preisgleich':euro(Math.abs(diff)/100)+' ('+(100*Math.abs(diff)/base).toLocaleString('de-DE',{maximumFractionDigits:1})+' %) '+(diff>0?'unter':'über')+' dem günstigsten RSI-Angebot')
-   html+='<div class="card'+(available(r)&&r.eur===best&&base&&best<base?' green':'')+'"><b>'+esc(r.price.toLocaleString('de-DE',{style:'currency',currency:r.currency}))+(r.currency==='USD'&&r.eur?' · ≈ '+euro(r.eur/100):'')+'</b><br>'+esc(r.variant)+'<br>Versicherung · '+esc(r.insurance==='LTI'?'Lifetime Insurance (LTI)':r.insurance)+' · '+esc(r.state)+'<br><small>'+esc(date(r.time))+' · '+esc(r.source)+'</small>'+(gap?'<p>'+gap+'</p>':'')+'</div>'
+   html+='<div class="card'+(available(r)&&r.eur===best&&base&&best<base?' green':'')+'"><b>'+esc(r.price.toLocaleString('de-DE',{style:'currency',currency:r.currency}))+(r.currency==='USD'&&r.eur?' · ≈ '+euro(r.eur/100):'')+'</b><br>'+esc(r.variant)+'<br>Versicherung · '+esc(r.insurance==='LTI'?'Lifetime Insurance (LTI)':r.insurance)+' · '+esc(r.state)+'<br><small>'+esc(date(r.time))+' · '+esc(r.source)+'</small>'+(gap?'<p>'+gap+'</p>':'')+(!data.offline&&data.coupons?.length?couponRows(data.coupons,r.price,r.currency):'')+'</div>'
  }
  return html+'<small>Preisvergleich vor möglichen Zusatzkosten. Steuer, Gebühren, Lieferumfang und Versicherung im Shop prüfen.</small>'
 }

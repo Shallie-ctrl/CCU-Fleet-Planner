@@ -1,7 +1,7 @@
 import connector
 import shutil
 from version_info import install_path
-import browse, desktop, market
+import browse, desktop, market, coupons
 defaults={'Galaxy':browse.MMO,'Asgard':'https://www.mmopixel.com/de/star-citizen/asgard-standalone-ship'}
 import chains, notifications, releases
 import os,sys,time,json,threading,sqlite3,webbrowser,secrets,urllib.request,re,traceback
@@ -94,12 +94,13 @@ def merchant(name):
         if cache.get('url')==url and 0<=now-cache['checked']<(120000 if cache['offline'] else 900000):
             return cache
         try:
-            rows=market.quotes(name,url,market.read(url))
+            html=market.read(url)
+            rows=market.quotes(name,url,html)
         except (ValueError,OSError) as exc:
             rows=cache.get('rows',[]) if cache.get('url')==url else []
             result=dict(checked=now,url=url,offline=True,rows=rows)
         else:
-            result=dict(checked=now,url=url,offline=False,rows=rows)
+            result=dict(checked=now,url=url,offline=False,rows=rows,coupons=coupons.discover(html,url))
             history[name]=(logs+rows)[-180:]
         with db() as c:
             put(c,key,result)
@@ -142,6 +143,13 @@ def refresh(daily=False):
         except Exception as e:
             status='Shop offline · '+str(e)[:100]
             revision+=1
+        try:
+            old=get('couponScan',{})
+            if time.time()*1000-old.get('checked',0)>=900000:
+                rows=coupons.discover(market.read(market.BASE),market.BASE)
+                with db() as c:put(c,'couponScan',dict(rows=rows,checked=int(time.time()*1000),offline=False))
+        except Exception:
+            with db() as c:put(c,'couponScan',dict(old,checked=int(time.time()*1000),offline=True))
         if daily:
             for k,fn in [('rate',rates),('ships',lambda:fetch(URL+'ships.json')['ships']),('names',wiki)]:
                 try:
@@ -379,6 +387,8 @@ class Handler(BaseHTTPRequestHandler):
             action=self.path.split('/')[-1]
             if action=='get':result=dict(model(),version=delivery.VERSION,auto=autostart(),prefs=get('ui3',{}),repo=delivery.TRUSTED_REPO,
                 marketTime=get('marketTime'),marketCount=len(get('marketLinks',{})),unread=sum(e['time']>get('ui3',{}).get('read',0) for e in get('events',[])))
+            elif action=='coupons':
+                result=get('couponScan',dict(rows=[],offline=True))
             elif action=='pref':
                 key,value=s['key'],s['value']
                 if not ((key=='fold' and type(value)==bool) or
